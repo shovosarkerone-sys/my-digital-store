@@ -2,6 +2,28 @@ import { parseFazerSource, type FazerProductMeta } from "@/lib/fazercards-source
 
 export const FAZERCARDS_API_BASE = "https://api.fzr.cards";
 
+let requestQueue: Promise<void> = Promise.resolve();
+let lastRequestAt = 0;
+
+function sleep(milliseconds: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function waitForRequestSlot() {
+  let release!: () => void;
+  const previous = requestQueue;
+  requestQueue = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    const interval = Math.max(250, Number(process.env.FAZERCARDS_REQUEST_INTERVAL_MS || "1000"));
+    const wait = Math.max(0, interval - (Date.now() - lastRequestAt));
+    if (wait) await sleep(wait);
+    lastRequestAt = Date.now();
+  } finally {
+    release();
+  }
+}
+
 function getApiKey() {
   const key = process.env.FAZERCARDS_API_KEY;
   if (!key) throw new Error("FAZERCARDS_API_KEY is not configured.");
@@ -9,22 +31,34 @@ function getApiKey() {
 }
 
 export async function fazerApi<T = any>(path: string, init: RequestInit = {}) {
-  const response = await fetch(`${FAZERCARDS_API_BASE}${path}`, {
-    ...init,
-    cache: "no-store",
-    headers: {
-      Accept: "application/json",
-      "X-API-Key": getApiKey(),
-      ...(init.headers || {}),
-    },
-  });
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await waitForRequestSlot();
+    const response = await fetch(`${FAZERCARDS_API_BASE}${path}`, {
+      ...init,
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "X-API-Key": getApiKey(),
+        ...(init.headers || {}),
+      },
+    });
 
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || payload?.ok === false) {
-    const message = payload?.error || payload?.message || `FazerCards API returned ${response.status}.`;
-    throw new Error(message);
+    const payload = await response.json().catch(() => null);
+    if (response.status === 429 && attempt < 3) {
+      const headerSeconds = Number(response.headers.get("retry-after") || "0");
+      const bodyMessage = String(payload?.error || payload?.message || "");
+      const bodySeconds = Number(bodyMessage.match(/(\d+)\s*s/i)?.[1] || "0");
+      const retryMs = Math.min(60000, Math.max(1000, (headerSeconds || bodySeconds || 10) * 1000));
+      await sleep(retryMs);
+      continue;
+    }
+    if (!response.ok || payload?.ok === false) {
+      const message = payload?.error || payload?.message || `FazerCards API returned ${response.status}.`;
+      throw new Error(message);
+    }
+    return (payload?.data ?? payload) as T;
   }
-  return (payload?.data ?? payload) as T;
+  throw new Error("FazerCards API rate limit persisted after retries.");
 }
 
 function orderBody(meta: FazerProductMeta, fields: Record<string, string>) {
