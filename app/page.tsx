@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import StoreFront from "./components/StoreFront";
 
-export const revalidate = 60; // পেজ ক্যাশ থাকবে, ফলে কোনো লোডিং ল্যাগ বা সার্ভার হ্যাং হবে না
+export const dynamic = "force-dynamic";
 const PAGE_SIZE = 30;
 
 export default async function HomePage() {
