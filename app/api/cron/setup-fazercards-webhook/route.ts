@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   if (!isAuthorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const result = await fazerApi<any>("/api/v2/account/webhook", {
+    await fazerApi<any>("/api/v2/account/webhook", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -26,6 +26,7 @@ export async function GET(request: Request) {
         enabled: true,
       }),
     });
+    const result = await fazerApi<any>("/api/v2/account/webhook");
     return NextResponse.json({ ok: true, result });
   } catch (error: any) {
     console.error("FazerCards webhook setup failed:", error);
