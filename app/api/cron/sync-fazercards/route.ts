@@ -9,6 +9,7 @@ export const maxDuration = 300;
 const SUPABASE_URL = "https://evhwesdmwinemzwnizaf.supabase.co";
 const PROVIDER = "FazerCards";
 type Family = "gamekeys" | "giftcards" | "topups" | "manual";
+const FAMILIES: Family[] = ["gamekeys", "giftcards", "topups", "manual"];
 
 type CatalogProduct = {
   kind: FazerKind;
@@ -239,37 +240,50 @@ export async function GET(req: Request) {
   }
 
   const url = new URL(req.url);
-  const requestedFamily = url.searchParams.get("family") as Family | null;
-  const family: Family = requestedFamily && ["gamekeys", "giftcards", "topups", "manual"].includes(requestedFamily) ? requestedFamily : "gamekeys";
+  const requestedFamily = url.searchParams.get("family");
+  const families: Family[] = requestedFamily === "all" || !requestedFamily
+    ? FAMILIES
+    : FAMILIES.includes(requestedFamily as Family)
+      ? [requestedFamily as Family]
+      : ["gamekeys"];
   const batchSize = clampBatch(url.searchParams.get("batch"));
 
-  let currentCursor: string | null = null;
-  try {
-    const supabase = db();
-    const state = await readState(supabase, family);
-    currentCursor = state.cursor;
-    const batch = await loadFamilyBatch(family, state.cursor, batchSize);
-    const sync = await syncProducts(supabase, batch.products as CatalogProduct[]);
-    await writeState(supabase, family, batch.nextCursor);
-    return NextResponse.json({
-      success: true,
-      provider: PROVIDER,
-      family,
-      processed_categories: batchSize,
-      catalog_count: batch.products.length,
-      next_cursor: batch.nextCursor,
-      complete: !batch.nextCursor,
-      ...sync,
-      markup_percent: Number(process.env.FAZERCARDS_MARKUP_PERCENT || "10"),
-      api_base: FAZERCARDS_API_BASE,
-    });
-  } catch (error: any) {
-    console.error(`FazerCards ${family} sync failed:`, error);
+  const supabase = db();
+  const results: Array<Record<string, unknown>> = [];
+  const errors: Array<Record<string, unknown>> = [];
+  for (const family of families) {
+    let currentCursor: string | null = null;
     try {
-      await writeState(db(), family, currentCursor, String(error?.message || "Sync failed").slice(0, 500));
-    } catch (stateError) {
-      console.error("Could not persist FazerCards sync error:", stateError);
+      const state = await readState(supabase, family);
+      currentCursor = state.cursor;
+      const batch = await loadFamilyBatch(family, state.cursor, batchSize);
+      const sync = await syncProducts(supabase, batch.products as CatalogProduct[]);
+      await writeState(supabase, family, batch.nextCursor);
+      results.push({
+        family,
+        processed_categories: family === "manual" ? null : batchSize,
+        catalog_count: batch.products.length,
+        next_cursor: batch.nextCursor,
+        complete: !batch.nextCursor,
+        ...sync,
+      });
+    } catch (error: any) {
+      console.error(`FazerCards ${family} sync failed:`, error);
+      try {
+        await writeState(supabase, family, currentCursor, String(error?.message || "Sync failed").slice(0, 500));
+      } catch (stateError) {
+        console.error("Could not persist FazerCards sync error:", stateError);
+      }
+      errors.push({ family, error: error?.message || "FazerCards sync failed." });
     }
-    return NextResponse.json({ success: false, provider: PROVIDER, family, error: error.message || "FazerCards sync failed." }, { status: 500 });
   }
+
+  return NextResponse.json({
+    success: errors.length === 0,
+    provider: PROVIDER,
+    families: results,
+    errors,
+    markup_percent: Number(process.env.FAZERCARDS_MARKUP_PERCENT || "10"),
+    api_base: FAZERCARDS_API_BASE,
+  }, { status: errors.length === 0 ? 200 : results.length ? 207 : 500 });
 }

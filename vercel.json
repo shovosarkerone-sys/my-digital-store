@@ -7,10 +7,6 @@
     {
       "path": "/api/cron/sync-fazercards",
       "schedule": "30 0 * * *"
-    },
-    {
-      "path": "/api/cron/poll-fazercards-orders",
-      "schedule": "45 0 * * *"
     }
   ]
 }
