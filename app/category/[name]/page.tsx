@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { isFazerProductVisible } from "@/lib/fazercards-source";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -20,6 +21,7 @@ interface Product {
   seller_id?: string | null;
   seller_name?: string | null;
   voucher_codes?: string | null;
+  source_url?: string | null;
   sold_count?: number;
 }
 
@@ -43,7 +45,7 @@ export default function CategoryProductsPage() {
         .order("id", { ascending: false });
 
       if (data) {
-        setProducts(data);
+        setProducts((data || []).filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes)));
       }
       setLoading(false);
     }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { parseFazerSource } from "@/lib/fazercards-source";
 
 export async function POST(req: Request) {
   try {
@@ -20,6 +21,9 @@ export async function POST(req: Request) {
 
     const { data: product, error: productError } = await supabase.from("products").select("*").eq("id", productId).single();
     if (productError || !product) return NextResponse.json({ error: "Product not found." }, { status: 404 });
+    if (parseFazerSource(product.source_url)) {
+      return NextResponse.json({ error: "Provider-sourced products require the automatic Cryptomus checkout." }, { status: 400 });
+    }
 
     const hasActiveDiscount = product.discount_price && product.discount_price < product.price &&
       (!product.discount_until || new Date(product.discount_until).getTime() > Date.now());

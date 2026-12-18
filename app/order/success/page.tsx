@@ -70,6 +70,7 @@ function OrderSuccessContent() {
   }
 
   const isManual = order?.delivery_type === "manual";
+  const providerWaiting = Boolean(order?.delivery_content?.startsWith("FAZERCARDS_ORDER_PENDING:") || order?.delivery_content === "FAZERCARDS_ORDER_ERROR");
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col items-center justify-center p-4 sm:p-6 selection:bg-sky-500 selection:text-white transition-colors duration-200">
@@ -142,7 +143,12 @@ function OrderSuccessContent() {
             </div>
 
             {/* Delivery Section */}
-            {isManual ? (
+            {providerWaiting ? (
+              <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-xl space-y-2">
+                <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-bold text-xs"><span>⏳</span><span>Provider Delivery Processing</span></div>
+                <p className="text-xs text-amber-800/80 dark:text-amber-200/80 leading-relaxed">Payment is confirmed. The provider is processing your digital delivery, and this order will update automatically when it is ready.</p>
+              </div>
+            ) : isManual ? (
               // MANUAL DELIVERY NOTICE
               <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-xl space-y-2">
                 <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-bold text-xs">

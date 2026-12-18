@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
+import { isFazerProductVisible } from "@/lib/fazercards-source";
 
 interface Product {
   id: number;
@@ -20,6 +21,7 @@ interface Product {
   seller_id?: string | null;
   seller_name?: string | null;
   voucher_codes?: string | null;
+  source_url?: string | null;
   sold_count?: number;
   created_at?: string;
 }
@@ -54,7 +56,7 @@ export default function AllProductsPage() {
           .select("*")
           .order("id", { ascending: false });
 
-        if (prodData) setProducts(prodData);
+        if (prodData) setProducts(prodData.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes)));
 
         // Fetch categories for filter dropdown
         const { data: catData } = await supabase

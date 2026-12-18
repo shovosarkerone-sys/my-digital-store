@@ -20,6 +20,7 @@ interface Product {
   seller_id?: string | null;
   seller_name?: string | null;
   voucher_codes?: string | null;
+  source_url?: string | null;
   sold_count?: number;
 }
 

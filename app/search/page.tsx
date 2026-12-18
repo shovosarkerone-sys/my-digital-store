@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { isFazerProductVisible } from "@/lib/fazercards-source";
 import Image from "next/image";
 
 interface Product {
@@ -19,6 +20,7 @@ interface Product {
   seller_id?: string | null;
   seller_name?: string | null;
   voucher_codes?: string | null;
+  source_url?: string | null;
   sold_count?: number;
 }
 
@@ -56,7 +58,7 @@ function SearchResults() {
         if (error) throw error;
 
         if (data) {
-          const matchedResults = data.filter((item) => {
+          const matchedResults = data.filter((item) => isFazerProductVisible(item.source_url, item.voucher_codes)).filter((item) => {
             const targetText = `${item.title} ${item.category}`.toLowerCase();
             return words.every((word) => targetText.includes(word));
           });

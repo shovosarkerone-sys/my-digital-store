@@ -1,6 +1,6 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export async function sendEmail(to: string, subject: string, html: string) {
   if (!process.env.RESEND_API_KEY) {
@@ -9,6 +9,7 @@ export async function sendEmail(to: string, subject: string, html: string) {
   }
   
   try {
+    if (!resend) return;
     const { data, error } = await resend.emails.send({
       from: "Inskeys Support <no-reply@inskeys.com>",
       to: to,

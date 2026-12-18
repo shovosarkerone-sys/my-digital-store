@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { isFazerProductVisible } from "@/lib/fazercards-source";
 import StoreFront from "./components/StoreFront";
 
 export const revalidate = 60; // পেজ ক্যাশ থাকবে, ফলে কোনো লোডিং ল্যাগ বা সার্ভার হ্যাং হবে না
@@ -12,7 +13,7 @@ export default async function HomePage() {
 
   return (
     <StoreFront
-      initialProducts={products || []}
+      initialProducts={(products || []).filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes))}
       categories={categories || []}
     />
   );

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
+import { encodeFazerFields, parseFazerSource } from "@/lib/fazercards-source";
 
 export async function POST(req: Request) {
   try {
@@ -17,7 +18,11 @@ export async function POST(req: Request) {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    const { productId, buyerEmail } = await req.json();
+    const { productId, buyerEmail, buyerFields } = await req.json();
+    const normalizedEmail = String(buyerEmail || "").trim().toLowerCase();
+    if (!normalizedEmail.includes("@")) {
+      return NextResponse.json({ error: "Please provide a valid delivery email." }, { status: 400 });
+    }
 
     const merchantId = process.env.CRYPTOMUS_MERCHANT_ID;
     const apiKey = process.env.CRYPTOMUS_PAYMENT_KEY || process.env.CRYPTOMUS_API_KEY;
@@ -37,6 +42,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
+    const fazerMeta = parseFazerSource(product.source_url);
+    if (fazerMeta && process.env.FAZERCARDS_ORDERING_ENABLED !== "true") {
+      return NextResponse.json({ error: "This provider catalog is being prepared. Ordering will open after provider balance setup." }, { status: 503 });
+    }
+    const submittedFields = buyerFields && typeof buyerFields === "object" && !Array.isArray(buyerFields)
+      ? Object.fromEntries(Object.entries(buyerFields).map(([key, value]) => [key, String(value ?? "").trim().slice(0, 300)]))
+      : {};
+    if (fazerMeta) {
+      const missing = fazerMeta.fields
+        .filter((field) => (field as any).required !== false)
+        .filter((field) => !submittedFields[field.key]);
+      if (missing.length) {
+        return NextResponse.json({ error: `Please provide: ${missing.map((field) => field.label || field.key).join(", ")}.` }, { status: 400 });
+      }
+    }
+
     const finalAmount = product.discount_price && product.discount_price < product.price
         ? product.discount_price
         : product.price;
@@ -46,7 +67,7 @@ export async function POST(req: Request) {
 
     // ২. Database এ অর্ডার সেভ করা
     const { error: orderInsertError } = await supabase.from("orders").insert({
-      user_email: buyerEmail.trim(),
+      user_email: normalizedEmail,
       product_id: product.id,
       product_title: product.title,
       amount: finalAmount,
@@ -55,7 +76,7 @@ export async function POST(req: Request) {
       payment_provider: "cryptomus",
       payment_id: orderId,
       delivery_type: product.delivery_type || "auto",
-      delivery_content: product.description || "Thank you for your purchase!",
+      delivery_content: encodeFazerFields(submittedFields) || product.description || "Thank you for your purchase!",
     });
 
     if (orderInsertError) {
@@ -101,7 +122,7 @@ export async function POST(req: Request) {
         const token = process.env.TELEGRAM_BOT_TOKEN;
         const chat = process.env.TELEGRAM_ADMIN_CHAT_ID;
         if (token && chat) {
-          const telegramText = `🛒 <b>You have a new sale order!</b>\n\n<b>Product:</b> ${product.title}\n<b>Price:</b> $${finalAmount}\n<b>Buyer Email:</b> ${buyerEmail.trim()}\n<b>Order ID:</b> #${orderId}\n<b>Status:</b> Redirected to Cryptomus`;
+          const telegramText = `🛒 <b>You have a new sale order!</b>\n\n<b>Product:</b> ${product.title}\n<b>Price:</b> $${finalAmount}\n<b>Buyer Email:</b> ${normalizedEmail}\n<b>Order ID:</b> #${orderId}\n<b>Status:</b> Redirected to Cryptomus`;
           
           await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: "POST",
