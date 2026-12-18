@@ -15,7 +15,7 @@ async function waitForRequestSlot() {
   requestQueue = new Promise<void>((resolve) => { release = resolve; });
   await previous;
   try {
-    const interval = Math.max(250, Number(process.env.FAZERCARDS_REQUEST_INTERVAL_MS || "1000"));
+    const interval = Math.max(200, Number(process.env.FAZERCARDS_REQUEST_INTERVAL_MS || "250"));
     const wait = Math.max(0, interval - (Date.now() - lastRequestAt));
     if (wait) await sleep(wait);
     lastRequestAt = Date.now();
