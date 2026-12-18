@@ -1,28 +1,15 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
+import ProductCard, { type CatalogProduct } from "@/app/components/ProductCard";
+import InfiniteLoader from "@/app/components/InfiniteLoader";
 
-interface Product {
-  id: number;
-  title: string;
-  category: string;
-  price: number;
-  discount_price?: number | null;
-  discount_until?: string | null;
-  delivery_type?: "auto" | "manual";
+interface Product extends CatalogProduct {
   description?: string;
-  image_url: string | null;
-  views?: number;
-  seller_id?: string | null;
-  seller_name?: string | null;
-  voucher_codes?: string | null;
-  source_url?: string | null;
-  sold_count?: number;
   created_at?: string;
 }
 
@@ -31,458 +18,203 @@ interface Category {
   name: string;
 }
 
+type DeliveryFilter = "all" | "auto" | "manual";
+type SortOption = "newest" | "price_asc" | "price_desc" | "popular" | "sold";
+
+const PAGE_SIZE = 30;
+
 export default function AllProductsPage() {
-  const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
 
-  // Filter & Search States
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [selectedDelivery, setSelectedDelivery] = useState<"all" | "auto" | "manual">("all");
-  const [sortBy, setSortBy] = useState<"newest" | "price_asc" | "price_desc" | "popular" | "sold">("newest");
-
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 20;
+  const [selectedDelivery, setSelectedDelivery] = useState<DeliveryFilter>("all");
+  const [sortBy, setSortBy] = useState<SortOption>("newest");
 
   useEffect(() => {
-    async function loadCatalogData() {
-      try {
-        // Fetch all products
-        const { data: prodData } = await supabase
+    let cancelled = false;
+
+    async function loadInitialCatalog() {
+      setLoading(true);
+      const [{ data: productData }, { data: categoryData }] = await Promise.all([
+        supabase
           .from("products")
           .select("*")
-          .order("id", { ascending: false });
+          .order("id", { ascending: false })
+          .range(0, PAGE_SIZE - 1),
+        supabase.from("categories").select("id, name").order("name"),
+      ]);
 
-        if (prodData) setProducts(prodData.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes)));
+      if (cancelled) return;
 
-        // Fetch categories for filter dropdown
-        const { data: catData } = await supabase
-          .from("categories")
-          .select("id, name")
-          .order("name");
-
-        if (catData) setCategories(catData);
-      } catch (err) {
-        console.error("Error loading products catalog:", err);
-      } finally {
-        setLoading(false);
-      }
+      const rows = productData || [];
+      setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes)));
+      setCategories(categoryData || []);
+      setNextOffset(rows.length);
+      setHasMore(rows.length === PAGE_SIZE);
+      setLoading(false);
     }
 
-    loadCatalogData();
+    loadInitialCatalog();
+    return () => { cancelled = true; };
   }, []);
 
-  const getStockCount = (voucherCodes?: string | null) => {
-    if (!voucherCodes) return 0;
-    return voucherCodes
-      .split("\n")
-      .map((c) => c.trim())
-      .filter((c) => c.length > 0).length;
-  };
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
 
-  // Filter & Sort Pipeline
+    setLoadingMore(true);
+    const { data } = await supabase
+      .from("products")
+      .select("*")
+      .order("id", { ascending: false })
+      .range(nextOffset, nextOffset + PAGE_SIZE - 1);
+
+    const rows = data || [];
+    const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
+    setProducts((current) => {
+      const ids = new Set(current.map((item) => item.id));
+      return [...current, ...visible.filter((item) => !ids.has(item.id))];
+    });
+    setNextOffset((offset) => offset + rows.length);
+    setHasMore(rows.length === PAGE_SIZE);
+    setLoadingMore(false);
+  }, [hasMore, loadingMore, nextOffset]);
+
   const filteredAndSortedProducts = useMemo(() => {
     let result = [...products];
-
-    // Search Query (Multi-keyword tokenized)
     const cleanQuery = searchQuery.trim().toLowerCase();
+
     if (cleanQuery) {
       const words = cleanQuery.split(/\s+/).filter(Boolean);
-      result = result.filter((p) => {
-        const text = `${p.title} ${p.category} ${p.seller_name || ""}`.toLowerCase();
+      result = result.filter((product) => {
+        const text = `${product.title} ${product.category} ${product.seller_name || ""}`.toLowerCase();
         return words.every((word) => text.includes(word));
       });
     }
 
-    // Category Filter
     if (selectedCategory !== "all") {
-      result = result.filter(
-        (p) => p.category.toLowerCase() === selectedCategory.toLowerCase()
-      );
+      result = result.filter((product) => product.category?.toLowerCase() === selectedCategory.toLowerCase());
     }
 
-    // Delivery Type Filter
     if (selectedDelivery !== "all") {
-      if (selectedDelivery === "manual") {
-        result = result.filter((p) => p.delivery_type === "manual");
-      } else {
-        result = result.filter((p) => p.delivery_type !== "manual");
-      }
+      result = result.filter((product) => selectedDelivery === "manual"
+        ? product.delivery_type === "manual"
+        : product.delivery_type !== "manual");
     }
 
-    // Sorting
     result.sort((a, b) => {
       const priceA = a.discount_price && a.discount_price < a.price ? a.discount_price : a.price;
       const priceB = b.discount_price && b.discount_price < b.price ? b.discount_price : b.price;
-
       if (sortBy === "price_asc") return priceA - priceB;
       if (sortBy === "price_desc") return priceB - priceA;
       if (sortBy === "popular") return (b.views || 0) - (a.views || 0);
       if (sortBy === "sold") return (b.sold_count || 0) - (a.sold_count || 0);
-      return b.id - a.id; // newest default
+      return b.id - a.id;
     });
 
     return result;
   }, [products, searchQuery, selectedCategory, selectedDelivery, sortBy]);
 
-  const totalPages = Math.ceil(filteredAndSortedProducts.length / itemsPerPage);
-  const displayedProducts = filteredAndSortedProducts.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
-
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 md:p-10 selection:bg-sky-500 selection:text-white transition-colors duration-200">
-      <div className="max-w-5xl mx-auto space-y-6">
-        
-        {/* Top Navbar Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0">
-              <Image
-                src="/icon.png"
-                alt="Inskeys"
-                width={32}
-                height={32}
-                className="w-full h-full object-contain transition-transform group-hover:scale-105"
-              />
-            </div>
-            <span className="font-black text-lg tracking-tight text-slate-900 dark:text-white">
-              Inskeys
-            </span>
+    <div className="min-h-screen bg-slate-50 p-4 text-slate-900 selection:bg-sky-500 selection:text-white dark:bg-slate-950 dark:text-white sm:p-6 md:p-10">
+      <div className="mx-auto max-w-6xl space-y-7">
+        <header className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+          <Link href="/" className="group flex items-center gap-2.5">
+            <Image src="/icon.png" alt="Inskeys" width={36} height={36} className="h-9 w-9 object-contain transition group-hover:scale-105" />
+            <span className="text-lg font-black tracking-tight">Inskeys</span>
           </Link>
+          <Link href="/" className="rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:border-sky-400 hover:text-sky-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">← Home</Link>
+        </header>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-xl transition"
-            >
-              ← Back to Storefront
-            </Link>
-          </div>
-        </div>
-
-        {/* Catalog Banner */}
-        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm dark:shadow-2xl relative overflow-hidden space-y-3 transition-colors">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-sky-500/5 rounded-full blur-3xl pointer-events-none"></div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
+        <section className="relative overflow-hidden rounded-[1.75rem] border border-sky-200/70 bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-700 p-6 text-white shadow-xl shadow-sky-500/10 sm:p-9">
+          <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-white/15 blur-3xl" />
+          <div className="relative flex items-end justify-between gap-5">
             <div>
-              <span className="text-xs font-bold text-sky-600 dark:text-sky-400 uppercase tracking-widest block mb-1">
-                Verified Global Marketplace Catalog
-              </span>
-              <h1 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
-                All Available Products
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Showing {filteredAndSortedProducts.length} of {products.length} digital keys and game assets.
+              <span className="mb-2 block text-[10px] font-black uppercase tracking-[0.25em] text-sky-100">Verified digital marketplace</span>
+              <h1 className="text-2xl font-black tracking-tight sm:text-4xl">Explore all products</h1>
+              <p className="mt-2 max-w-2xl text-xs leading-relaxed text-sky-100 sm:text-sm">
+                {loading ? "Loading verified digital products…" : `${filteredAndSortedProducts.length} products loaded — keep scrolling for more.`}
               </p>
             </div>
-
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-xs font-semibold text-amber-700 dark:text-amber-300 shrink-0 self-start sm:self-auto">
-              <span>🛡️</span> 36-Hour Buyer Protection
-            </div>
+            <span className="hidden text-5xl drop-shadow-lg sm:block">🎮</span>
           </div>
-        </div>
+        </section>
 
-        {/* Search, Filter & Sort Controls Bar */}
-        <div className="bg-slate-100/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3 transition-colors">
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            
-            {/* Live Search Input */}
-            <div className="sm:col-span-6 relative">
+        <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white/80 p-3.5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 sm:p-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div className="relative sm:col-span-6">
               <input
                 type="text"
-                placeholder="Search products by title, keyword, or merchant..."
+                placeholder="Search by product, keyword, or merchant…"
                 value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-sky-500 rounded-xl py-2.5 pl-10 pr-8 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition shadow-xs dark:shadow-inner"
+                onChange={(event) => setSearchQuery(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-8 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-500 dark:border-slate-800 dark:bg-slate-950 dark:text-white"
               />
-              <span className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500 text-xs">🔍</span>
+              <span className="absolute left-3.5 top-3 text-xs text-slate-400">🔍</span>
               {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                >
-                  ✕
-                </button>
+                <button type="button" onClick={() => setSearchQuery("")} className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white">✕</button>
               )}
             </div>
 
-            {/* Category Dropdown */}
-            <div className="sm:col-span-3">
-              <select
-                value={selectedCategory}
-                onChange={(e) => {
-                  setSelectedCategory(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-sky-500 cursor-pointer shadow-xs"
-              >
-                <option value="all">All Categories ({categories.length})</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 sm:col-span-3">
+              <option value="all">All Categories ({categories.length})</option>
+              {categories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}
+            </select>
 
-            {/* Sort Dropdown */}
-            <div className="sm:col-span-3">
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-sky-500 cursor-pointer shadow-xs"
-              >
-                <option value="newest">Sort: Newest First</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-                <option value="popular">Most Popular (Views)</option>
-                <option value="sold">Best Selling (Orders)</option>
-              </select>
-            </div>
-
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value as SortOption)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 sm:col-span-3">
+              <option value="newest">Sort: Newest first</option>
+              <option value="price_asc">Price: Low to high</option>
+              <option value="price_desc">Price: High to low</option>
+              <option value="popular">Most viewed</option>
+              <option value="sold">Best selling</option>
+            </select>
           </div>
 
-          {/* Delivery Filter Pills */}
-          <div className="flex items-center gap-2 pt-1 overflow-x-auto text-[11px]">
-            <span className="text-slate-500 dark:text-slate-400 font-bold uppercase text-[10px] mr-1">Fulfillment:</span>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedDelivery("all");
-                setCurrentPage(1);
-              }}
-              className={`px-3 py-1 rounded-lg border font-semibold transition cursor-pointer ${
-                selectedDelivery === "all"
-                  ? "bg-sky-500 text-white border-sky-400 shadow-xs"
-                  : "bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              All Types
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedDelivery("auto");
-                setCurrentPage(1);
-              }}
-              className={`px-3 py-1 rounded-lg border font-semibold transition cursor-pointer flex items-center gap-1 ${
-                selectedDelivery === "auto"
-                  ? "bg-sky-500 text-white border-sky-400 shadow-xs"
-                  : "bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <span>⚡</span>
-              <span>Auto Delivery</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedDelivery("manual");
-                setCurrentPage(1);
-              }}
-              className={`px-3 py-1 rounded-lg border font-semibold transition cursor-pointer flex items-center gap-1 ${
-                selectedDelivery === "manual"
-                  ? "bg-amber-500 text-white border-amber-400 shadow-xs"
-                  : "bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <span>🕒</span>
-              <span>Manual Delivery</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Products Listing Showcase */}
-        {loading ? (
-          <div className="p-16 text-center text-xs text-sky-600 dark:text-sky-400 font-mono">
-            Loading catalog products...
-          </div>
-        ) : displayedProducts.length === 0 ? (
-          <div className="bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-3xl p-16 text-center text-slate-500 dark:text-slate-400 text-xs space-y-2 shadow-sm">
-            <span className="text-2xl block">🔍</span>
-            <p className="font-semibold text-slate-900 dark:text-white">No products found</p>
-            <p className="text-slate-400 dark:text-slate-500">Try changing your search terms or filters.</p>
-          </div>
-        ) : (
-          <div className="space-y-2.5 sm:space-y-3">
-            {displayedProducts.map((product) => {
-              const stock = getStockCount(product.voucher_codes);
-              const isOfficial = !product.seller_id || product.seller_name === "Official Store";
-
-              const hasDiscount = Boolean(
-                product.discount_price &&
-                product.discount_price < product.price &&
-                (!product.discount_until || new Date(product.discount_until) > new Date())
-              );
-              const discountPercent =
-                hasDiscount && product.price > 0
-                  ? Math.round(((product.price - product.discount_price!) / product.price) * 100)
-                  : null;
-
-              return (
-                <div
-                  key={product.id}
-                  onClick={() => router.push(`/product/${product.id}`)}
-                  className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 rounded-2xl p-3 sm:p-4 flex items-center justify-between gap-3 sm:gap-4 group transition duration-200 shadow-sm dark:shadow-lg hover:shadow-sky-500/5 cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
-                    {/* Thumbnail */}
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden shrink-0 relative flex items-center justify-center border border-slate-200 dark:border-slate-700/60">
-                      {product.image_url ? (
-                        <img
-                          src={product.image_url}
-                          alt={product.title}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                        />
-                      ) : (
-                        <span className="text-slate-400 dark:text-slate-600 text-xs">🎮</span>
-                      )}
-
-                      {hasDiscount && (
-                        <div className="absolute top-1 left-1 bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow">
-                          {discountPercent}% OFF
-                        </div>
-                      )}
-
-                      <div className="absolute bottom-1 right-1 bg-black/80 backdrop-blur-xs text-[9px] text-slate-300 px-1.5 py-0.5 rounded-md font-mono flex items-center gap-1 border border-white/10">
-                        <span>👁️</span>
-                        <span>{product.views || 0}</span>
-                      </div>
-                    </div>
-
-                    {/* Metadata */}
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <span className="text-[10px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider block">
-                        {product.category}
-                      </span>
-                      <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white line-clamp-2 sm:line-clamp-3 leading-snug group-hover:text-sky-600 dark:group-hover:text-sky-300 transition">
-                        {product.title}
-                      </h3>
-
-                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[10px] pt-1">
-                        {/* Seller Identity */}
-                        {isOfficial ? (
-                          <span className="bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 px-2 py-0.5 rounded-md font-bold inline-flex items-center gap-1.5">
-                            <span className="w-3.5 h-3.5 rounded-full bg-[#1877F2] flex items-center justify-center shrink-0 shadow-xs">
-                              <svg
-                                className="w-2.5 h-2.5 text-white"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="3.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              >
-                                <polyline points="20 6 9 17 4 12" />
-                              </svg>
-                            </span>
-                            <span>Official Store</span>
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              if (product.seller_id) {
-                                router.push(`/seller/${product.seller_id}`);
-                              }
-                            }}
-                            className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-sky-600 dark:hover:text-sky-400 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 px-2 py-0.5 rounded-md font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-                          >
-                            <span>🏪</span> {product.seller_name || "Merchant"}
-                          </button>
-                        )}
-
-                        {/* Delivery Method */}
-                        {product.delivery_type === "manual" ? (
-                          <span className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-md font-bold inline-flex items-center gap-1">
-                            <span>🕒</span> Manual Delivery
-                          </span>
-                        ) : (
-                          <span className="bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 px-2 py-0.5 rounded-md font-bold inline-flex items-center gap-1">
-                            <span>⚡</span> Auto Delivery
-                          </span>
-                        )}
-
-                        {product.delivery_type !== "manual" && (
-                          <span className="bg-slate-100 dark:bg-slate-950 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium">
-                            Stock:{" "}
-                            <strong className={stock > 0 ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 dark:text-rose-400 font-bold"}>
-                              {stock}
-                            </strong>
-                          </span>
-                        )}
-
-                        <span className="bg-slate-100 dark:bg-slate-950 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium">
-                          Sold: <strong className="text-slate-800 dark:text-slate-200 font-bold">{product.sold_count || 0}</strong>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Pricing & Buy Button */}
-                  <div className="flex flex-col items-end justify-center gap-1.5 shrink-0 pl-2">
-                    <div className="text-right">
-                      <span className="text-[9px] text-slate-400 dark:text-slate-500 block leading-none">Price</span>
-                      {hasDiscount ? (
-                        <div className="flex items-baseline gap-1.5 justify-end">
-                          <span className="text-[11px] line-through text-slate-400 dark:text-slate-500">
-                            ${product.price}
-                          </span>
-                          <span className="text-xs sm:text-base font-black text-emerald-600 dark:text-emerald-400 leading-tight">
-                            ${product.discount_price}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-xs sm:text-base font-black text-sky-600 dark:text-sky-400 leading-tight">
-                          ${product.price}
-                        </span>
-                      )}
-                    </div>
-                    <span className="bg-sky-500 group-hover:bg-sky-600 text-white text-[10px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 rounded-xl transition whitespace-nowrap shadow-md shadow-sky-500/20">
-                      Buy Now →
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Pagination Controls */}
-        {totalPages > 1 && (
-          <div className="flex justify-center gap-2 pt-6">
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-              <button
-                key={page}
-                onClick={() => {
-                  setCurrentPage(page);
-                  window.scrollTo({ top: 150, behavior: "smooth" });
-                }}
-                className={`w-9 h-9 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  currentPage === page
-                    ? "bg-sky-500 text-white shadow-lg shadow-sky-500/30"
-                    : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {page}
+          <div className="flex items-center gap-2 overflow-x-auto pt-1 text-[11px]">
+            <span className="mr-1 shrink-0 text-[10px] font-black uppercase tracking-wider text-slate-400">Delivery:</span>
+            {([
+              ["all", "All types", ""],
+              ["auto", "⚡ Auto delivery", ""],
+              ["manual", "🕒 Manual delivery", ""],
+            ] as const).map(([value, label]) => (
+              <button key={value} type="button" onClick={() => setSelectedDelivery(value)} className={`shrink-0 rounded-lg border px-3 py-1.5 font-bold transition ${selectedDelivery === value ? "border-sky-400 bg-sky-500 text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400"}`}>
+                {label}
               </button>
             ))}
           </div>
+        </section>
+
+        {loading ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((item) => <div key={item} className="h-80 animate-pulse rounded-[1.35rem] bg-slate-200 dark:bg-slate-900" />)}
+          </div>
+        ) : filteredAndSortedProducts.length === 0 ? (
+          <div className="rounded-3xl border border-slate-200 bg-white p-16 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <span className="block text-3xl">🔍</span>
+            <p className="mt-3 text-sm font-bold">No products found</p>
+            <p className="mt-1 text-xs text-slate-500">Try another keyword or filter. More products will load automatically as you scroll.</p>
+          </div>
+        ) : (
+          <section className="space-y-5">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-black">Available products</h2>
+                <p className="mt-1 text-xs text-slate-500">Scroll down — the next products load automatically.</p>
+              </div>
+              <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[10px] font-black text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300">{filteredAndSortedProducts.length} loaded</span>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredAndSortedProducts.map((product) => <ProductCard key={product.id} product={product} />)}
+            </div>
+          </section>
         )}
 
+        <InfiniteLoader loading={loadingMore} hasMore={hasMore} onLoadMore={loadMore} />
       </div>
     </div>
   );

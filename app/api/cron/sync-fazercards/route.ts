@@ -32,7 +32,12 @@ function db() {
 function absoluteImageUrl(value?: string | null) {
   if (!value) return null;
   try {
-    return new URL(value, FAZERCARDS_API_BASE).toString();
+    const absolute = new URL(value, FAZERCARDS_API_BASE).toString();
+    const host = new URL(absolute).hostname;
+    if (host === "reseller.fazercards.com" || host === "api.fzr.cards") {
+      return `/api/media/fazercards?url=${encodeURIComponent(absolute)}`;
+    }
+    return absolute;
   } catch {
     return null;
   }

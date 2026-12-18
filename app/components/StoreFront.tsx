@@ -1,12 +1,15 @@
 "use client";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
+import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { useTheme } from "next-themes";
+import ProductCard, { type CatalogProduct } from "./ProductCard";
+import InfiniteLoader from "./InfiniteLoader";
 
-interface Product {
+interface Product extends CatalogProduct {
   id: number;
   title: string;
   category: string;
@@ -30,7 +33,17 @@ interface Category {
   image_url?: string | null;
 }
 
-export default function StoreFront({ initialProducts, categories }: { initialProducts: Product[]; categories: Category[]; }) {
+export default function StoreFront({
+  initialProducts,
+  categories,
+  initialOffset = initialProducts.length,
+  initialHasMore = false,
+}: {
+  initialProducts: Product[];
+  categories: Category[];
+  initialOffset?: number;
+  initialHasMore?: boolean;
+}) {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState<boolean>(false);
@@ -43,8 +56,11 @@ export default function StoreFront({ initialProducts, categories }: { initialPro
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
   const [isCategoriesMenuOpen, setIsCategoriesMenuOpen] = useState<boolean>(false);
   const [isThemeDropdownOpen, setIsThemeDropdownOpen] = useState<boolean>(false);
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const itemsPerPage = 30;
+  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [nextOffset, setNextOffset] = useState(initialOffset);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const pageSize = 30;
 
   useEffect(() => {
     setMounted(true);
@@ -87,7 +103,7 @@ export default function StoreFront({ initialProducts, categories }: { initialPro
   }, [router]);
 
   const filteredProducts = useMemo(() => {
-    let result = [...initialProducts];
+    let result = [...products];
     const cleanQuery = searchQuery.trim().toLowerCase();
     if (cleanQuery) {
       const searchWords = cleanQuery.split(/\s+/).filter(Boolean);
@@ -108,20 +124,37 @@ export default function StoreFront({ initialProducts, categories }: { initialPro
       }
     });
     return result;
-  }, [initialProducts, searchQuery, sortOption]);
+  }, [products, searchQuery, sortOption]);
 
   const instantSuggestions = useMemo(() => {
     const cleanQuery = searchQuery.trim().toLowerCase();
     if (!cleanQuery) return [];
     const searchWords = cleanQuery.split(/\s+/).filter(Boolean);
-    return initialProducts.filter((product) => {
+    return products.filter((product) => {
       const targetText = `${product.title} ${product.category}`.toLowerCase();
       return searchWords.every((word) => targetText.includes(word));
     }).slice(0, 6);
-  }, [initialProducts, searchQuery]);
+  }, [products, searchQuery]);
 
-  const totalPages = Math.ceil(filteredProducts.length / itemsPerPage);
-  const displayedProducts = filteredProducts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const { data, error } = await supabase
+      .from("products")
+      .select("*")
+      .order("id", { ascending: false })
+      .range(nextOffset, nextOffset + pageSize - 1);
+    if (!error && data) {
+      const visible = data.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
+      setProducts((current) => {
+        const ids = new Set(current.map((item) => item.id));
+        return [...current, ...visible.filter((item) => !ids.has(item.id))];
+      });
+      setNextOffset((offset) => offset + data.length);
+      setHasMore(data.length === pageSize);
+    }
+    setLoadingMore(false);
+  }, [hasMore, loadingMore, nextOffset]);
   const visibleCategories = showAllCategories ? categories : categories.slice(0, 12);
 
   const getStockCount = (voucherCodes?: string | null) => {
@@ -185,13 +218,13 @@ export default function StoreFront({ initialProducts, categories }: { initialPro
               ) : (
                 <Link href="/become-seller" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-white shadow-lg shadow-sky-500/20 transition cursor-pointer"><span>Become a Seller</span><span>→</span></Link>
               )}
-              <Link href="/products" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-white shadow-lg shadow-sky-500/20 transition cursor-pointer"><span>All Products</span><span className="text-[11px] bg-sky-600/80 px-2 py-0.5 rounded-full font-mono">{initialProducts.length}</span></Link>
+              <Link href="/products" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-white shadow-lg shadow-sky-500/20 transition cursor-pointer"><span>All Products</span><span className="text-[11px] bg-sky-600/80 px-2 py-0.5 rounded-full font-mono">{products.length}</span></Link>
               <Link href="/order" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/20 transition cursor-pointer"><span>My Orders / Track Order</span><span>→</span></Link>
               <button type="button" onClick={() => setIsCategoriesMenuOpen(!isCategoriesMenuOpen)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"><span>Categories</span><span className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 font-mono"><span className="bg-slate-200 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-800">{categories.length}</span><span>{isCategoriesMenuOpen ? "▲" : "▼"}</span></span></button>
               {isCategoriesMenuOpen && (
                 <div className="mt-2 space-y-1 max-h-56 overflow-y-auto pl-1 pr-1 bg-slate-50 dark:bg-slate-950/60 rounded-xl p-2 border border-slate-200 dark:border-slate-800/80">
                   {categories.map((cat) => {
-                    const count = initialProducts.filter((p) => p.category.toLowerCase() === cat.name.toLowerCase()).length;
+                    const count = products.filter((p) => p.category.toLowerCase() === cat.name.toLowerCase()).length;
                     return <Link key={cat.id} href={`/category/${encodeURIComponent(cat.name)}`} onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"><span className="truncate">{cat.name}</span><span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">{count}</span></Link>;
                   })}
                 </div>
@@ -221,7 +254,7 @@ export default function StoreFront({ initialProducts, categories }: { initialPro
           <div className="space-y-2 max-w-2xl"><h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight"><span className="text-slate-900 dark:text-white">Premium Digital </span><span className="bg-gradient-to-r from-sky-500 via-sky-400 to-blue-600 dark:from-sky-400 dark:via-sky-300 dark:to-blue-500 bg-clip-text text-transparent">Marketplace</span></h1><p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl mx-auto">Explore game keys, digital vouchers, and activation licenses with verified crypto checkout.</p></div>
           <div className="relative w-full max-w-2xl text-left mt-2">
             <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-              <input type="text" placeholder="Search products by title, category, game..." value={searchQuery} onFocus={() => setIsSearchFocused(true)} onBlur={() => setTimeout(() => setIsSearchFocused(false), 250)} onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-sky-500 rounded-2xl py-3.5 pl-12 pr-32 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition duration-200 shadow-sm dark:shadow-xl" />
+              <input type="text" placeholder="Search products by title, category, game..." value={searchQuery} onFocus={() => setIsSearchFocused(true)} onBlur={() => setTimeout(() => setIsSearchFocused(false), 250)} onChange={(e) => setSearchQuery(e.target.value)} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-sky-500 rounded-2xl py-3.5 pl-12 pr-32 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition duration-200 shadow-sm dark:shadow-xl" />
               <span className="absolute left-4 text-slate-400 dark:text-slate-500 text-base">🔍</span>
               {searchQuery && <button type="button" onClick={() => setSearchQuery("")} className="absolute right-24 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 cursor-pointer">✕</button>}
               <button type="submit" className="absolute right-2 top-2 bottom-2 px-4 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md transition active:scale-95 cursor-pointer"><span>Search</span></button>
@@ -261,63 +294,20 @@ export default function StoreFront({ initialProducts, categories }: { initialPro
 
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-slate-200 dark:border-slate-800/80 pt-6">
-            <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">All Available Products</h2><p className="text-xs text-slate-500">Showing {displayedProducts.length} of {filteredProducts.length} items</p></div>
+            <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">All Available Products</h2><p className="text-xs text-slate-500">Showing {filteredProducts.length} loaded items</p></div>
             <div className="relative w-full sm:w-auto">
-              <select value={sortOption} onChange={(e) => { setSortOption(e.target.value); setCurrentPage(1); }} className="w-full sm:w-auto appearance-none bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-800 dark:text-slate-300 text-xs font-semibold py-2.5 pl-4 pr-10 rounded-xl focus:outline-none focus:ring-1 focus:ring-sky-500 transition cursor-pointer shadow-sm"><option value="latest">Sort by: Latest Added</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option></select>
+              <select value={sortOption} onChange={(e) => setSortOption(e.target.value)} className="w-full sm:w-auto appearance-none bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-800 dark:text-slate-300 text-xs font-semibold py-2.5 pl-4 pr-10 rounded-xl focus:outline-none focus:ring-1 focus:ring-sky-500 transition cursor-pointer shadow-sm"><option value="latest">Sort by: Latest Added</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option></select>
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none text-[10px]">▼</span>
             </div>
           </div>
-          {displayedProducts.length === 0 ? (
+          {filteredProducts.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-500 dark:text-slate-400 text-sm shadow-sm">No products found matching your criteria.</div>
           ) : (
-            <div className="space-y-2.5 sm:space-y-3">
-              {displayedProducts.map((product) => {
-                const stock = getStockCount(product.voucher_codes);
-                const isOfficial = !product.seller_id || product.seller_name === "Official Store";
-                const hasDiscount = Boolean(product.discount_price && product.discount_price < product.price && (!product.discount_until || new Date(product.discount_until) > new Date()));
-                const discountPercent = hasDiscount && product.price > 0 ? (((product.price - product.discount_price!) / product.price) * 100).toFixed(2) : null;
-                return (
-                  <Link key={product.id} href={`/product/${product.id}`} className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 rounded-2xl p-3 sm:p-4 flex items-center justify-between gap-3 sm:gap-4 group transition duration-200 shadow-sm dark:shadow-lg hover:shadow-sky-500/5 cursor-pointer">
-                    <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
-                      <div className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden relative flex items-center justify-center border border-slate-200 dark:border-slate-700/60 shrink-0">
-                        {product.image_url ? <img src={product.image_url} alt={product.title} referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition duration-300" /> : <span className="text-slate-400 dark:text-slate-600 text-xs">🎮</span>}
-                        {hasDiscount && <div className="absolute top-0 left-0 bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-br-lg rounded-tl-xl shadow-sm z-10">{discountPercent}% OFF</div>}
-                        <div className="absolute bottom-0 right-0 bg-black/70 backdrop-blur-md text-[9px] text-slate-200 px-1.5 py-0.5 rounded-tl-lg rounded-br-xl font-mono flex items-center gap-1 z-10 border-t border-l border-white/10"><span>👁️</span><span>{product.views || 0}</span></div>
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <span className="text-[10px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider block">{product.category}</span>
-                        <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white line-clamp-2 sm:line-clamp-3 leading-snug group-hover:text-sky-600 dark:group-hover:text-sky-300 transition">{product.title}</h3>
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[10px] pt-1">
-                          {isOfficial ? (
-                            <span className="bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 px-2 py-0.5 rounded-md font-bold inline-flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-full bg-[#1877F2] flex items-center justify-center shrink-0 shadow-xs"><svg className="w-2.5 h-2.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span><span>Official Store</span></span>
-                          ) : (
-                            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (product.seller_id) { router.push(`/seller/${product.seller_id}`); } }} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-sky-600 dark:hover:text-sky-400 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 px-2 py-0.5 rounded-md font-semibold inline-flex items-center gap-1 transition cursor-pointer" title="Click to visit Merchant Storefront"><span>🏪</span> {product.seller_name || "Seller"}</button>
-                          )}
-                          {product.delivery_type === "manual" ? <span className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-md font-bold inline-flex items-center gap-1"><span>🕒</span> Manual Delivery</span> : <span className="bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 px-2 py-0.5 rounded-md font-bold inline-flex items-center gap-1"><span>⚡</span> Auto Delivery</span>}
-                          {product.delivery_type !== "manual" && <span className="bg-slate-100 dark:bg-slate-950 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium">Stock: <strong className={stock > 0 ? "text-emerald-500 dark:text-emerald-400 font-bold" : "text-rose-500 dark:text-rose-400 font-bold"}>{stock}</strong></span>}
-                          <span className="bg-slate-100 dark:bg-slate-950 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium">Sold: <strong className="text-slate-800 dark:text-slate-200 font-bold">{product.sold_count || 0}</strong></span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-col items-end justify-center gap-1.5 shrink-0 pl-2">
-                      <div className="text-right">
-                        <span className="text-[9px] text-slate-400 dark:text-slate-500 block leading-none">Price</span>
-                        {hasDiscount ? <div className="flex items-baseline gap-1.5 justify-end"><span className="text-[11px] line-through text-slate-400 dark:text-slate-500">${product.price}</span><span className="text-xs sm:text-base font-black text-emerald-500 dark:text-emerald-400 leading-tight">${product.discount_price}</span></div> : <span className="text-xs sm:text-base font-black text-sky-500 dark:text-sky-400 leading-tight">${product.price}</span>}
-                      </div>
-                      <span className="bg-sky-500 group-hover:bg-sky-600 text-white text-[10px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 rounded-xl transition whitespace-nowrap shadow-md shadow-sky-500/20">Buy Now →</span>
-                    </div>
-                  </Link>
-                );
-              })}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredProducts.map((product) => <ProductCard key={product.id} product={product} />)}
             </div>
           )}
-          {totalPages > 1 && (
-            <div className="flex justify-center gap-2 pt-8">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                <button key={page} onClick={() => { setCurrentPage(page); window.scrollTo({ top: 250, behavior: "smooth" }); }} className={`w-9 h-9 rounded-xl text-xs font-bold transition cursor-pointer ${currentPage === page ? "bg-sky-500 text-white shadow-lg shadow-sky-500/30" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}>{page}</button>
-              ))}
-            </div>
-          )}
+          <InfiniteLoader loading={loadingMore} hasMore={hasMore} onLoadMore={loadMore} />
         </section>
       </main>
     </div>
