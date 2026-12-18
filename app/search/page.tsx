@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
+import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import Image from "next/image";
 
 interface Product {
@@ -171,9 +172,9 @@ function SearchResults() {
                 >
                   <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
                     <div className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden relative flex items-center justify-center border border-slate-200 dark:border-slate-700/60 shrink-0">
-                      {product.image_url ? (
+                      {getCatalogImageUrl(product.image_url) ? (
                         <img
-                          src={product.image_url}
+                          src={getCatalogImageUrl(product.image_url)!}
                           alt={product.title}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover group-hover:scale-105 transition duration-300"

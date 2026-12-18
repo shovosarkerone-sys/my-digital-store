@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { parseFazerSource, type FazerField } from "@/lib/fazercards-source";
+import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -107,6 +108,7 @@ export default function ProductDetailPage() {
   const discountPercent = hasDiscount && product.price > 0 ? (((product.price - product.discount_price) / product.price) * 100).toFixed(2) : null;
   const whatsappMessage = encodeURIComponent(`Hello Inskeys, I would like to purchase: "${product.title}" (Price: $${finalPrice} USD). Is it available?`);
   const whatsappUrl = `https://wa.me/8801797362397?text=${whatsappMessage}`;
+  const imageSrc = getCatalogImageUrl(product.image_url);
 
   const validateFazerFields = () => {
     if (!fazerMeta) return true;
@@ -198,8 +200,8 @@ export default function ProductDetailPage() {
           <div className="absolute top-0 right-0 w-80 h-80 bg-sky-500/5 rounded-full blur-3xl pointer-events-none"></div>
           <div className="space-y-3 relative z-10">
             <div className="w-full aspect-square bg-slate-100 dark:bg-slate-800 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700/70 relative flex items-center justify-center">
-              {product.image_url ? (
-                <img src={product.image_url} alt={product.title} className="w-full h-full object-cover" />
+              {imageSrc ? (
+                <img src={imageSrc} alt={product.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
               ) : (
                 <span className="text-slate-400 dark:text-slate-500 text-sm font-mono">🎮 No Image Available</span>
               )}

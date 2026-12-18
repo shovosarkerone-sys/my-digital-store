@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { getCatalogImageUrl } from "@/lib/fazercards-image";
 
 interface Product {
   id: number | string;
@@ -175,9 +176,9 @@ export default function SearchBar() {
                   onClick={() => setIsOpen(false)}
                   className="flex items-center gap-3 p-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition group"
                 >
-                  {item.image_url ? (
+                  {getCatalogImageUrl(item.image_url) ? (
                     <img
-                      src={item.image_url}
+                      src={getCatalogImageUrl(item.image_url)!}
                       alt={item.title || "Product"}
                       className="w-10 h-10 object-cover rounded-lg border border-slate-200 dark:border-slate-800 shrink-0"
                     />

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { getCatalogImageUrl } from "@/lib/fazercards-image";
 
 export interface CatalogProduct {
   id: number;
@@ -25,6 +26,7 @@ function getStockCount(value?: string | null) {
 }
 
 export default function ProductCard({ product }: { product: CatalogProduct }) {
+  const imageSrc = getCatalogImageUrl(product.image_url);
   const hasDiscount = Boolean(
     product.discount_price &&
       product.discount_price < product.price &&
@@ -43,9 +45,9 @@ export default function ProductCard({ product }: { product: CatalogProduct }) {
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-slate-100 via-white to-sky-50 dark:from-slate-800 dark:via-slate-900 dark:to-slate-800">
         <span className="absolute inset-0 flex items-center justify-center text-4xl text-slate-300 dark:text-slate-700">🎮</span>
-        {product.image_url && (
+        {imageSrc && (
           <img
-            src={product.image_url}
+            src={imageSrc}
             alt={product.title}
             loading="lazy"
             referrerPolicy="no-referrer"

@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
+import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import { useTheme } from "next-themes";
 import ProductCard, { type CatalogProduct } from "./ProductCard";
 import InfiniteLoader from "./InfiniteLoader";
@@ -268,7 +269,7 @@ export default function StoreFront({
                       const hasDiscount = Boolean(item.discount_price && item.discount_price < item.price && (!item.discount_until || new Date(item.discount_until) > new Date()));
                       return (
                         <Link key={item.id} href={`/product/${item.id}`} className="flex items-center gap-3 p-3 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition group">
-                          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center relative">{item.image_url ? <img src={item.image_url} alt={item.title} referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition duration-200" /> : <span className="text-xs text-slate-400 dark:text-slate-600">🎮</span>}</div>
+                          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center relative">{getCatalogImageUrl(item.image_url) ? <img src={getCatalogImageUrl(item.image_url)!} alt={item.title} referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition duration-200" /> : <span className="text-xs text-slate-400 dark:text-slate-600">🎮</span>}</div>
                           <div className="flex-1 min-w-0"><h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-sky-500 dark:group-hover:text-sky-400 transition truncate">{item.title}</h4><div className="flex items-center gap-2 mt-0.5"><span className="text-[10px] text-slate-500 dark:text-slate-400">{item.category}</span>{item.delivery_type === "manual" && <span className="text-[9px] px-1.5 py-0.2 bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20 rounded font-semibold">🕒 Manual</span>}</div></div>
                           <div className="text-right shrink-0">{hasDiscount ? <div className="flex flex-col items-end"><span className="text-[10px] line-through text-slate-400 dark:text-slate-500">${item.price}</span><span className="text-xs font-bold text-emerald-500 dark:text-emerald-400">${item.discount_price}</span></div> : <span className="text-xs font-black text-sky-500 dark:text-sky-400 block">${item.price}</span>}</div>
                         </Link>
@@ -286,7 +287,7 @@ export default function StoreFront({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
             {visibleCategories.map((cat) => (
               <Link key={cat.id} href={`/category/${encodeURIComponent(cat.name)}`} className="group flex flex-col items-center p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 hover:border-sky-500/50 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-center transition duration-200 cursor-pointer shadow-sm dark:shadow-md">
-                <div className="w-14 h-14 mb-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center group-hover:scale-105 transition duration-200">{cat.image_url ? <img src={cat.image_url} alt={cat.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : <span className="text-xl">🎮</span>}</div><span className="text-xs font-semibold truncate w-full text-slate-800 dark:text-slate-200 group-hover:text-sky-500 dark:group-hover:text-sky-400">{cat.name}</span>
+                <div className="w-14 h-14 mb-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center group-hover:scale-105 transition duration-200">{getCatalogImageUrl(cat.image_url) ? <img src={getCatalogImageUrl(cat.image_url)!} alt={cat.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : <span className="text-xl">🎮</span>}</div><span className="text-xs font-semibold truncate w-full text-slate-800 dark:text-slate-200 group-hover:text-sky-500 dark:group-hover:text-sky-400">{cat.name}</span>
               </Link>
             ))}
           </div>
