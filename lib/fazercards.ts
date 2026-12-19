@@ -102,7 +102,7 @@ export async function placeFazerOrder(sourceUrl: string, fields: Record<string, 
 
 /** Read the reseller wallet before accepting a customer payment. */
 export async function getFazerBalance() {
-  const result = await fazerApi<any>("/balance");
+  const result = await fazerApi<any>("/api/v2/balance");
   const raw = result?.balance ?? result?.wallet_balance ?? result?.amount ?? result;
   const balance = Number(raw);
   if (!Number.isFinite(balance)) throw new Error("FazerCards returned an invalid wallet balance.");
