@@ -24,8 +24,15 @@ export interface FazerProductMeta {
 
 const PREFIX = "fazercards://";
 
-function normalizeSubcategory(value: string) {
-  const name = value.replace(/\s+/g, " ").trim();
+function cleanSubcategory(value: string) {
+  return value
+    .replace(/\s*[·•]\s*instant use\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim() || "Other";
+}
+
+function normalizeBrandSubcategory(value: string) {
+  const name = cleanSubcategory(value);
   const lower = name.toLowerCase();
   if (lower.includes("pubg")) return "PUBG Mobile";
   if (lower.includes("amazon")) return "Amazon";
@@ -35,18 +42,34 @@ function normalizeSubcategory(value: string) {
   if (lower.includes("playstation") || lower.includes("psn")) return "PlayStation";
   if (lower.includes("xbox")) return "Xbox";
   if (lower.includes("roblox")) return "Roblox";
+  if (lower.includes("razer gold")) return "Razer Gold";
   if (lower.includes("riot")) return "Riot Games";
   if (lower.includes("netflix")) return "Netflix";
   return name || "Other";
 }
 
 export function classifyFazerProduct(kind: FazerKind, title: string): FazerCatalogClassification {
-  const parent_category: FazerCatalogParent = kind === "gift_card"
-    ? "Gift Cards"
-    : kind === "manual_service"
+  const rawSubcategory = cleanSubcategory(title.split(" — ")[0] || title);
+  const lowerTitle = title.toLowerCase();
+  const isSoftware = (kind === "gift_card" || kind === "manual_service") && (
+    lowerTitle.includes("adobe") ||
+    lowerTitle.includes("microsoft windows") ||
+    lowerTitle.includes("windows 10") ||
+    lowerTitle.includes("windows 11") ||
+    lowerTitle.includes("microsoft office") ||
+    lowerTitle.includes("norton") ||
+    lowerTitle.includes("kaspersky") ||
+    lowerTitle.includes("antivirus") ||
+    lowerTitle.includes("teamviewer")
+  );
+  const parent_category: FazerCatalogParent = kind === "game_key" || kind === "topup"
+    ? "Games"
+    : isSoftware
       ? "Software"
-      : "Games";
-  const subcategory = normalizeSubcategory(title.split(" — ")[0] || title);
+      : "Gift Cards";
+  const subcategory = kind === "game_key" || kind === "topup"
+    ? rawSubcategory
+    : normalizeBrandSubcategory(rawSubcategory);
   return { parent_category, subcategory };
 }
 

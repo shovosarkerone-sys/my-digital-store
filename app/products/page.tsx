@@ -141,7 +141,7 @@ export default function AllProductsPage() {
               <span className="mb-2 block text-[10px] font-black uppercase tracking-[0.25em] text-sky-100">Verified digital marketplace</span>
               <h1 className="text-2xl font-black tracking-tight sm:text-4xl">Explore all products</h1>
               <p className="mt-2 max-w-2xl text-xs leading-relaxed text-sky-100 sm:text-sm">
-                {loading ? "Loading verified digital products…" : `${filteredAndSortedProducts.length} products loaded — keep scrolling for more.`}
+                {loading ? "Loading verified digital products…" : "Browse the complete verified digital catalog with automatic loading."}
               </p>
             </div>
             <span className="hidden text-5xl drop-shadow-lg sm:block">🎮</span>
@@ -209,7 +209,7 @@ export default function AllProductsPage() {
                 <h2 className="text-xl font-black">Available products</h2>
                 <p className="mt-1 text-xs text-slate-500">Scroll down — the next products load automatically.</p>
               </div>
-              <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[10px] font-black text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300">{filteredAndSortedProducts.length} loaded</span>
+              <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[10px] font-black text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300">Automatic loading</span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {filteredAndSortedProducts.map((product) => <ProductCard key={product.id} product={product} />)}

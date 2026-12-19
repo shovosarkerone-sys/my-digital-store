@@ -92,7 +92,7 @@ export default function CategoryProductsPage() {
 
         <section className="relative overflow-hidden rounded-[1.75rem] border border-sky-200/70 bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-700 p-6 text-white shadow-xl shadow-sky-500/10 sm:p-9">
           <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-white/15 blur-3xl" />
-          <div className="relative flex items-end justify-between gap-5"><div><span className="mb-2 block text-[10px] font-black uppercase tracking-[0.25em] text-sky-100">Category collection</span><h1 className="max-w-3xl text-2xl font-black tracking-tight sm:text-4xl">{subcategoryName ? `${categoryName} / ${subcategoryName}` : categoryName || "Browse Products"}</h1><p className="mt-2 text-xs leading-relaxed text-sky-100 sm:text-sm">{loading ? "Loading verified digital products…" : `${products.length} products loaded — scroll down to keep browsing.`}</p></div><span className="hidden text-5xl drop-shadow-lg sm:block">🎮</span></div>
+          <div className="relative flex items-end justify-between gap-5"><div><span className="mb-2 block text-[10px] font-black uppercase tracking-[0.25em] text-sky-100">Category collection</span><h1 className="max-w-3xl text-2xl font-black tracking-tight sm:text-4xl">{subcategoryName ? `${categoryName} / ${subcategoryName}` : categoryName || "Browse Products"}</h1><p className="mt-2 text-xs leading-relaxed text-sky-100 sm:text-sm">{loading ? "Loading verified digital products…" : "Automatic loading is enabled — scroll down to browse."}</p></div><span className="hidden text-5xl drop-shadow-lg sm:block">🎮</span></div>
         </section>
 
         {loading ? (

@@ -272,9 +272,13 @@ export default function StoreFront({
       </aside>
 
       <main className="p-4 sm:p-6 md:p-10 max-w-7xl mx-auto w-full space-y-10">
-        <div className="flex flex-col items-center justify-center text-center space-y-4 pt-2">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-semibold">🛡️ 36-Hour Buyer Protection Guarantee</div>
-          <div className="space-y-2 max-w-2xl"><h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight"><span className="text-slate-900 dark:text-white">Premium Digital </span><span className="bg-gradient-to-r from-sky-500 via-sky-400 to-blue-600 dark:from-sky-400 dark:via-sky-300 dark:to-blue-500 bg-clip-text text-transparent">Marketplace</span></h1><p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl mx-auto">Explore game keys, digital vouchers, and activation licenses with verified crypto checkout.</p></div>
+        <section className="relative isolate overflow-hidden rounded-[2rem] border border-sky-400/20 bg-slate-950 shadow-2xl shadow-sky-950/20">
+          <img src="/inskeys-hero.webp" alt="Digital products marketplace" className="absolute inset-0 h-full w-full object-cover object-center" />
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/90 to-slate-950/35" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/20" />
+          <div className="relative z-10 flex min-h-[330px] flex-col items-center justify-center space-y-4 px-5 py-8 text-center sm:min-h-[390px] sm:px-10">
+          <div className="inline-flex items-center gap-2 rounded-full border border-sky-300/30 bg-sky-400/10 px-3.5 py-1 text-xs font-semibold text-sky-100">🛡️ 36-Hour Buyer Protection Guarantee</div>
+          <div className="max-w-2xl space-y-2"><h1 className="text-3xl font-black leading-tight tracking-tight md:text-5xl"><span className="text-white">Premium Digital </span><span className="bg-gradient-to-r from-sky-300 via-cyan-200 to-blue-400 bg-clip-text text-transparent">Marketplace</span></h1><p className="mx-auto max-w-xl text-xs leading-relaxed text-slate-200 md:text-sm">Explore game keys, digital vouchers, and activation licenses with verified crypto checkout.</p></div>
           <div className="relative w-full max-w-2xl text-left mt-2">
             <form onSubmit={handleSearchSubmit} className="relative flex items-center">
               <input type="text" placeholder="Search products by title, category, game..." value={searchQuery} onFocus={() => setIsSearchFocused(true)} onBlur={() => setTimeout(() => setIsSearchFocused(false), 250)} onChange={(e) => setSearchQuery(e.target.value)} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-sky-500 rounded-2xl py-3.5 pl-12 pr-32 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition duration-200 shadow-sm dark:shadow-xl" />
@@ -302,7 +306,8 @@ export default function StoreFront({
               </div>
             )}
           </div>
-        </div>
+          </div>
+        </section>
 
         <section className="space-y-3">
           <div className="flex items-center justify-between"><h2 className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Popular Categories</h2>{parentCategories.length > 12 && <button onClick={() => setShowAllCategories(!showAllCategories)} className="text-xs text-sky-500 dark:text-sky-400 hover:text-sky-600 dark:hover:text-sky-300 font-semibold transition cursor-pointer">{showAllCategories ? "Show Less ↑" : `Show More (${parentCategories.length - 12} more) ↓`}</button>}</div>
@@ -324,7 +329,7 @@ export default function StoreFront({
 
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-slate-200 dark:border-slate-800/80 pt-6">
-            <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">All Available Products</h2><p className="text-xs text-slate-500">Showing {filteredProducts.length} loaded of {totalCatalogCount} products</p></div>
+            <div className="flex items-center gap-3"><h2 className="text-lg font-bold text-slate-900 dark:text-white">All Products</h2><span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[10px] font-black text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300">{totalCatalogCount.toLocaleString("en-US")} products</span></div>
             <div className="relative w-full sm:w-auto">
               <select value={sortOption} onChange={(e) => setSortOption(e.target.value)} className="w-full sm:w-auto appearance-none bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-800 dark:text-slate-300 text-xs font-semibold py-2.5 pl-4 pr-10 rounded-xl focus:outline-none focus:ring-1 focus:ring-sky-500 transition cursor-pointer shadow-sm"><option value="latest">Sort by: Latest Added</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option></select>
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none text-[10px]">▼</span>
