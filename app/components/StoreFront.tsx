@@ -165,7 +165,16 @@ export default function StoreFront({
   }, [hasMore, loadingMore, nextOffset]);
   const parentCategories = useMemo(() => categories.filter((category) => !category.subcategory), [categories]);
   const visibleCategories = showAllCategories ? parentCategories : parentCategories.slice(0, 12);
-  const subcategoriesFor = useCallback((parent: string) => categories.filter((category) => category.parent_category === parent && Boolean(category.subcategory)), [categories]);
+  const subcategoriesFor = useCallback((parent: string) => {
+    const featured = ["PUBG Mobile", "Amazon", "Apple", "Google Play", "Steam", "PlayStation", "Xbox", "Roblox"];
+    const rank = (name?: string | null) => {
+      const index = featured.indexOf(name || "");
+      return index === -1 ? featured.length : index;
+    };
+    return categories
+      .filter((category) => category.parent_category === parent && Boolean(category.subcategory))
+      .sort((a, b) => rank(a.subcategory) - rank(b.subcategory) || Number(b.product_count || 0) - Number(a.product_count || 0) || (a.subcategory || "").localeCompare(b.subcategory || ""));
+  }, [categories]);
 
   const getStockCount = (voucherCodes?: string | null) => {
     if (!voucherCodes) return 0;
