@@ -1,5 +1,12 @@
 export type FazerKind = "game_key" | "gift_card" | "topup" | "manual_service";
 
+export type FazerCatalogParent = "Games" | "Gift Cards" | "Software";
+
+export interface FazerCatalogClassification {
+  parent_category: FazerCatalogParent;
+  subcategory: string;
+}
+
 export interface FazerField {
   key: string;
   label?: string;
@@ -16,6 +23,32 @@ export interface FazerProductMeta {
 }
 
 const PREFIX = "fazercards://";
+
+function normalizeSubcategory(value: string) {
+  const name = value.replace(/\s+/g, " ").trim();
+  const lower = name.toLowerCase();
+  if (lower.includes("pubg")) return "PUBG Mobile";
+  if (lower.includes("amazon")) return "Amazon";
+  if (lower.includes("apple") || lower.includes("itunes")) return "Apple";
+  if (lower.includes("google play")) return "Google Play";
+  if (lower.includes("steam")) return "Steam";
+  if (lower.includes("playstation") || lower.includes("psn")) return "PlayStation";
+  if (lower.includes("xbox")) return "Xbox";
+  if (lower.includes("roblox")) return "Roblox";
+  if (lower.includes("riot")) return "Riot Games";
+  if (lower.includes("netflix")) return "Netflix";
+  return name || "Other";
+}
+
+export function classifyFazerProduct(kind: FazerKind, title: string): FazerCatalogClassification {
+  const parent_category: FazerCatalogParent = kind === "gift_card"
+    ? "Gift Cards"
+    : kind === "manual_service"
+      ? "Software"
+      : "Games";
+  const subcategory = normalizeSubcategory(title.split(" — ")[0] || title);
+  return { parent_category, subcategory };
+}
 
 export function makeFazerSource(meta: Omit<FazerProductMeta, "fields"> & { fields?: FazerField[] }) {
   const fields = meta.fields || [];

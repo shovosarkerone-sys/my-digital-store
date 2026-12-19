@@ -16,6 +16,9 @@ interface Product extends CatalogProduct {
 interface Category {
   id: number;
   name: string;
+  parent_category?: string | null;
+  subcategory?: string | null;
+  product_count?: number | null;
 }
 
 type DeliveryFilter = "all" | "auto" | "manual";
@@ -47,7 +50,7 @@ export default function AllProductsPage() {
           .select("*")
           .order("id", { ascending: false })
           .range(0, PAGE_SIZE - 1),
-        supabase.from("categories").select("id, name").order("name"),
+        supabase.from("categories").select("id, name, parent_category, subcategory, product_count").is("subcategory", null).order("name"),
       ]);
 
       if (cancelled) return;
@@ -92,13 +95,13 @@ export default function AllProductsPage() {
     if (cleanQuery) {
       const words = cleanQuery.split(/\s+/).filter(Boolean);
       result = result.filter((product) => {
-        const text = `${product.title} ${product.category} ${product.seller_name || ""}`.toLowerCase();
+        const text = `${product.title} ${product.category} ${product.parent_category || ""} ${product.subcategory || ""} ${product.seller_name || ""}`.toLowerCase();
         return words.every((word) => text.includes(word));
       });
     }
 
     if (selectedCategory !== "all") {
-      result = result.filter((product) => product.category?.toLowerCase() === selectedCategory.toLowerCase());
+      result = result.filter((product) => (product.parent_category || product.category)?.toLowerCase() === selectedCategory.toLowerCase());
     }
 
     if (selectedDelivery !== "all") {
@@ -163,7 +166,7 @@ export default function AllProductsPage() {
 
             <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 sm:col-span-3">
               <option value="all">All Categories ({categories.length})</option>
-              {categories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}
+              {categories.map((category) => <option key={category.id} value={category.name}>{category.name} ({category.product_count || 0})</option>)}
             </select>
 
             <select value={sortBy} onChange={(event) => setSortBy(event.target.value as SortOption)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 sm:col-span-3">

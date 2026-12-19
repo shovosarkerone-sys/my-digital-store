@@ -14,6 +14,8 @@ interface Product extends CatalogProduct {
   id: number;
   title: string;
   category: string;
+  parent_category?: string | null;
+  subcategory?: string | null;
   price: number;
   discount_price?: number | null;
   discount_until?: string | null;
@@ -32,6 +34,9 @@ interface Category {
   id: number;
   name: string;
   image_url?: string | null;
+  parent_category?: string | null;
+  subcategory?: string | null;
+  product_count?: number | null;
 }
 
 export default function StoreFront({
@@ -39,11 +44,13 @@ export default function StoreFront({
   categories,
   initialOffset = initialProducts.length,
   initialHasMore = false,
+  totalCatalogCount = initialProducts.length,
 }: {
   initialProducts: Product[];
   categories: Category[];
   initialOffset?: number;
   initialHasMore?: boolean;
+  totalCatalogCount?: number;
 }) {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
@@ -109,7 +116,7 @@ export default function StoreFront({
     if (cleanQuery) {
       const searchWords = cleanQuery.split(/\s+/).filter(Boolean);
       result = result.filter((product) => {
-        const targetText = `${product.title} ${product.category}`.toLowerCase();
+        const targetText = `${product.title} ${product.category} ${product.parent_category || ""} ${product.subcategory || ""}`.toLowerCase();
         return searchWords.every((word) => targetText.includes(word));
       });
     }
@@ -132,7 +139,7 @@ export default function StoreFront({
     if (!cleanQuery) return [];
     const searchWords = cleanQuery.split(/\s+/).filter(Boolean);
     return products.filter((product) => {
-      const targetText = `${product.title} ${product.category}`.toLowerCase();
+      const targetText = `${product.title} ${product.category} ${product.parent_category || ""} ${product.subcategory || ""}`.toLowerCase();
       return searchWords.every((word) => targetText.includes(word));
     }).slice(0, 6);
   }, [products, searchQuery]);
@@ -156,7 +163,9 @@ export default function StoreFront({
     }
     setLoadingMore(false);
   }, [hasMore, loadingMore, nextOffset]);
-  const visibleCategories = showAllCategories ? categories : categories.slice(0, 12);
+  const parentCategories = useMemo(() => categories.filter((category) => !category.subcategory), [categories]);
+  const visibleCategories = showAllCategories ? parentCategories : parentCategories.slice(0, 12);
+  const subcategoriesFor = useCallback((parent: string) => categories.filter((category) => category.parent_category === parent && Boolean(category.subcategory)), [categories]);
 
   const getStockCount = (voucherCodes?: string | null) => {
     if (!voucherCodes) return 0;
@@ -219,15 +228,19 @@ export default function StoreFront({
               ) : (
                 <Link href="/become-seller" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-white shadow-lg shadow-sky-500/20 transition cursor-pointer"><span>Become a Seller</span><span>→</span></Link>
               )}
-              <Link href="/products" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-white shadow-lg shadow-sky-500/20 transition cursor-pointer"><span>All Products</span><span className="text-[11px] bg-sky-600/80 px-2 py-0.5 rounded-full font-mono">{products.length}</span></Link>
+              <Link href="/products" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-white shadow-lg shadow-sky-500/20 transition cursor-pointer"><span>All Products</span><span className="text-[11px] bg-sky-600/80 px-2 py-0.5 rounded-full font-mono">{totalCatalogCount}</span></Link>
               <Link href="/order" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/20 transition cursor-pointer"><span>My Orders / Track Order</span><span>→</span></Link>
-              <button type="button" onClick={() => setIsCategoriesMenuOpen(!isCategoriesMenuOpen)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"><span>Categories</span><span className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 font-mono"><span className="bg-slate-200 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-800">{categories.length}</span><span>{isCategoriesMenuOpen ? "▲" : "▼"}</span></span></button>
+              <button type="button" onClick={() => setIsCategoriesMenuOpen(!isCategoriesMenuOpen)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"><span>Categories</span><span className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 font-mono"><span className="bg-slate-200 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-800">{parentCategories.length}</span><span>{isCategoriesMenuOpen ? "▲" : "▼"}</span></span></button>
               {isCategoriesMenuOpen && (
                 <div className="mt-2 space-y-1 max-h-56 overflow-y-auto pl-1 pr-1 bg-slate-50 dark:bg-slate-950/60 rounded-xl p-2 border border-slate-200 dark:border-slate-800/80">
-                  {categories.map((cat) => {
-                    const count = products.filter((p) => p.category.toLowerCase() === cat.name.toLowerCase()).length;
-                    return <Link key={cat.id} href={`/category/${encodeURIComponent(cat.name)}`} onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"><span className="truncate">{cat.name}</span><span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">{count}</span></Link>;
-                  })}
+                  {parentCategories.map((cat) => (
+                    <div key={cat.id} className="space-y-0.5">
+                      <Link href={`/category/${encodeURIComponent(cat.name)}`} onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"><span className="truncate">{cat.name}</span><span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">{cat.product_count || 0}</span></Link>
+                      <div className="space-y-0.5 pl-3">
+                        {subcategoriesFor(cat.name).slice(0, 6).map((subcategory) => <Link key={subcategory.id} href={`/category/${encodeURIComponent(cat.name)}?subcategory=${encodeURIComponent(subcategory.subcategory || "")}`} onClick={() => setIsMenuOpen(false)} className="flex items-center justify-between rounded-md px-2 py-1 text-[10px] text-slate-500 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-sky-600 dark:hover:text-sky-400"><span className="truncate">{subcategory.subcategory}</span><span className="font-mono">{subcategory.product_count || 0}</span></Link>)}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
               <Link href="/about" onClick={() => setIsMenuOpen(false)} className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"><span>About Inskeys</span><span>📖</span></Link>
@@ -283,19 +296,26 @@ export default function StoreFront({
         </div>
 
         <section className="space-y-3">
-          <div className="flex items-center justify-between"><h2 className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Popular Categories</h2>{categories.length > 12 && <button onClick={() => setShowAllCategories(!showAllCategories)} className="text-xs text-sky-500 dark:text-sky-400 hover:text-sky-600 dark:hover:text-sky-300 font-semibold transition cursor-pointer">{showAllCategories ? "Show Less ↑" : `Show More (${categories.length - 12} more) ↓`}</button>}</div>
+          <div className="flex items-center justify-between"><h2 className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Popular Categories</h2>{parentCategories.length > 12 && <button onClick={() => setShowAllCategories(!showAllCategories)} className="text-xs text-sky-500 dark:text-sky-400 hover:text-sky-600 dark:hover:text-sky-300 font-semibold transition cursor-pointer">{showAllCategories ? "Show Less ↑" : `Show More (${parentCategories.length - 12} more) ↓`}</button>}</div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
             {visibleCategories.map((cat) => (
-              <Link key={cat.id} href={`/category/${encodeURIComponent(cat.name)}`} className="group flex flex-col items-center p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 hover:border-sky-500/50 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-center transition duration-200 cursor-pointer shadow-sm dark:shadow-md">
-                <div className="w-14 h-14 mb-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center group-hover:scale-105 transition duration-200">{getCatalogImageUrl(cat.image_url) ? <img src={getCatalogImageUrl(cat.image_url)!} alt={cat.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : <span className="text-xl">🎮</span>}</div><span className="text-xs font-semibold truncate w-full text-slate-800 dark:text-slate-200 group-hover:text-sky-500 dark:group-hover:text-sky-400">{cat.name}</span>
-              </Link>
+              <div key={cat.id} className="group rounded-2xl border border-slate-200 bg-white p-3 text-center shadow-sm transition duration-200 hover:border-sky-500/50 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:bg-slate-800/50 dark:shadow-md">
+                <Link href={`/category/${encodeURIComponent(cat.name)}`} className="flex flex-col items-center">
+                  <div className="mb-2 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 transition duration-200 group-hover:scale-105 dark:border-slate-700 dark:bg-slate-800">{getCatalogImageUrl(cat.image_url) ? <img src={getCatalogImageUrl(cat.image_url)!} alt={cat.name} referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <span className="text-xl">🎮</span>}</div>
+                  <span className="w-full truncate text-xs font-black text-slate-800 group-hover:text-sky-500 dark:text-slate-200 dark:group-hover:text-sky-400">{cat.name}</span>
+                  <span className="mt-1 text-[10px] font-semibold text-slate-400">{cat.product_count || 0} products</span>
+                </Link>
+                <div className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-left dark:border-slate-800">
+                  {subcategoriesFor(cat.name).slice(0, 4).map((subcategory) => <Link key={subcategory.id} href={`/category/${encodeURIComponent(cat.name)}?subcategory=${encodeURIComponent(subcategory.subcategory || "")}`} className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[9px] font-semibold text-slate-500 transition hover:bg-sky-500/10 hover:text-sky-600 dark:text-slate-400 dark:hover:text-sky-400"><span className="truncate">{subcategory.subcategory}</span><span className="shrink-0 font-mono text-[8px] text-slate-400">{subcategory.product_count || 0}</span></Link>)}
+                </div>
+              </div>
             ))}
           </div>
         </section>
 
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-slate-200 dark:border-slate-800/80 pt-6">
-            <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">All Available Products</h2><p className="text-xs text-slate-500">Showing {filteredProducts.length} loaded items</p></div>
+            <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">All Available Products</h2><p className="text-xs text-slate-500">Showing {filteredProducts.length} loaded of {totalCatalogCount} products</p></div>
             <div className="relative w-full sm:w-auto">
               <select value={sortOption} onChange={(e) => setSortOption(e.target.value)} className="w-full sm:w-auto appearance-none bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-800 dark:text-slate-300 text-xs font-semibold py-2.5 pl-4 pr-10 rounded-xl focus:outline-none focus:ring-1 focus:ring-sky-500 transition cursor-pointer shadow-sm"><option value="latest">Sort by: Latest Added</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option></select>
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none text-[10px]">▼</span>

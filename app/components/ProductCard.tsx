@@ -7,6 +7,8 @@ export interface CatalogProduct {
   id: number;
   title: string;
   category: string;
+  parent_category?: string | null;
+  subcategory?: string | null;
   price: number;
   discount_price?: number | null;
   discount_until?: string | null;
@@ -72,7 +74,7 @@ export default function ProductCard({ product }: { product: CatalogProduct }) {
 
       <div className="flex min-h-[9.5rem] flex-1 flex-col p-2.5 sm:min-h-[10.5rem] sm:p-4">
         <span className="mb-1 line-clamp-1 text-[8px] font-black uppercase tracking-[0.1em] text-sky-600 sm:mb-1.5 sm:text-[9px] sm:tracking-[0.14em] dark:text-sky-400">
-          {product.category}
+          {product.subcategory || product.category}
         </span>
         <h3 className="line-clamp-2 min-h-[2.45rem] text-[11px] font-extrabold leading-snug text-slate-900 transition group-hover:text-sky-600 sm:min-h-[2.6rem] sm:text-sm dark:text-white dark:group-hover:text-sky-300">
           {product.title}

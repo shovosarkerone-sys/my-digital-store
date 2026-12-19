@@ -18,6 +18,10 @@ const PAGE_SIZE = 30;
 export default function CategoryProductsPage() {
   const params = useParams();
   const categoryName = decodeURIComponent((params?.name as string) || "");
+  const [subcategoryName, setSubcategoryName] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("subcategory") || "";
+  });
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -26,16 +30,17 @@ export default function CategoryProductsPage() {
   const [sortOption, setSortOption] = useState("latest");
 
   useEffect(() => {
+    setSubcategoryName(new URLSearchParams(window.location.search).get("subcategory") || "");
+  }, [categoryName]);
+
+  useEffect(() => {
     let cancelled = false;
     async function loadCategoryProducts() {
       if (!categoryName) return;
       setLoading(true);
-      const { data } = await supabase
-        .from("products")
-        .select("*")
-        .ilike("category", categoryName)
-        .order("id", { ascending: false })
-        .range(0, PAGE_SIZE - 1);
+      let query = supabase.from("products").select("*").eq("parent_category", categoryName);
+      if (subcategoryName) query = query.eq("subcategory", subcategoryName);
+      const { data } = await query.order("id", { ascending: false }).range(0, PAGE_SIZE - 1);
 
       if (cancelled) return;
       const rows = data || [];
@@ -46,17 +51,14 @@ export default function CategoryProductsPage() {
     }
     loadCategoryProducts();
     return () => { cancelled = true; };
-  }, [categoryName]);
+  }, [categoryName, subcategoryName]);
 
   const loadMore = useCallback(async () => {
     if (!categoryName || loadingMore || !hasMore) return;
     setLoadingMore(true);
-    const { data } = await supabase
-      .from("products")
-      .select("*")
-      .ilike("category", categoryName)
-      .order("id", { ascending: false })
-      .range(nextOffset, nextOffset + PAGE_SIZE - 1);
+    let query = supabase.from("products").select("*").eq("parent_category", categoryName);
+    if (subcategoryName) query = query.eq("subcategory", subcategoryName);
+    const { data } = await query.order("id", { ascending: false }).range(nextOffset, nextOffset + PAGE_SIZE - 1);
     const rows = data || [];
     const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
     setProducts((current) => {
@@ -66,7 +68,7 @@ export default function CategoryProductsPage() {
     setNextOffset((offset) => offset + rows.length);
     setHasMore(rows.length === PAGE_SIZE);
     setLoadingMore(false);
-  }, [categoryName, hasMore, loadingMore, nextOffset]);
+  }, [categoryName, subcategoryName, hasMore, loadingMore, nextOffset]);
 
   const sortedProducts = useMemo(() => {
     return [...products].sort((a, b) => {
@@ -90,13 +92,13 @@ export default function CategoryProductsPage() {
 
         <section className="relative overflow-hidden rounded-[1.75rem] border border-sky-200/70 bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-700 p-6 text-white shadow-xl shadow-sky-500/10 sm:p-9">
           <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-white/15 blur-3xl" />
-          <div className="relative flex items-end justify-between gap-5"><div><span className="mb-2 block text-[10px] font-black uppercase tracking-[0.25em] text-sky-100">Category collection</span><h1 className="max-w-3xl text-2xl font-black tracking-tight sm:text-4xl">{categoryName || "Browse Products"}</h1><p className="mt-2 text-xs leading-relaxed text-sky-100 sm:text-sm">{loading ? "Loading verified digital products…" : `${products.length} products loaded — scroll down to keep browsing.`}</p></div><span className="hidden text-5xl drop-shadow-lg sm:block">🎮</span></div>
+          <div className="relative flex items-end justify-between gap-5"><div><span className="mb-2 block text-[10px] font-black uppercase tracking-[0.25em] text-sky-100">Category collection</span><h1 className="max-w-3xl text-2xl font-black tracking-tight sm:text-4xl">{subcategoryName ? `${categoryName} / ${subcategoryName}` : categoryName || "Browse Products"}</h1><p className="mt-2 text-xs leading-relaxed text-sky-100 sm:text-sm">{loading ? "Loading verified digital products…" : `${products.length} products loaded — scroll down to keep browsing.`}</p></div><span className="hidden text-5xl drop-shadow-lg sm:block">🎮</span></div>
         </section>
 
         {loading ? (
           <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{[1, 2, 3, 4, 5, 6].map((item) => <div key={item} className="h-72 animate-pulse rounded-2xl bg-slate-200 sm:h-80 sm:rounded-[1.35rem] dark:bg-slate-900" />)}</div>
         ) : products.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200 bg-white p-16 text-center text-sm text-slate-500 shadow-sm dark:border-slate-800 dark:bg-slate-900">No products found under “{categoryName}”.</div>
+          <div className="rounded-3xl border border-slate-200 bg-white p-16 text-center text-sm text-slate-500 shadow-sm dark:border-slate-800 dark:bg-slate-900">No products found under “{subcategoryName ? `${categoryName} / ${subcategoryName}` : categoryName}”.</div>
         ) : (
           <section className="space-y-5">
             <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Explore products</h2><p className="mt-1 text-xs text-slate-500">Automatic loading is enabled.</p></div><select value={sortOption} onChange={(event) => setSortOption(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="latest">Latest Added</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option></select></div>

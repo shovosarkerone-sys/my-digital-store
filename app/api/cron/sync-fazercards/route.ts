@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { fazerApi, FAZERCARDS_API_BASE } from "@/lib/fazercards";
-import { makeFazerSource, type FazerField, type FazerKind } from "@/lib/fazercards-source";
+import { classifyFazerProduct, makeFazerSource, type FazerField, type FazerKind } from "@/lib/fazercards-source";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -15,6 +15,8 @@ type CatalogProduct = {
   kind: FazerKind;
   title: string;
   category: string;
+  parent_category?: string;
+  subcategory?: string;
   price: number;
   stock: number;
   image_url: string | null;
@@ -95,7 +97,7 @@ async function loadFamilyBatch(family: Family, cursor: string | null, batchSize:
         return {
           kind: "manual_service" as const,
           title: `${result.category?.name || service.name} — ${offer.name}`,
-          category: "Digital Services",
+          category: "Software",
           price: customerPrice(offer.price_usd),
           stock: Math.max(0, Number(offer.stock ?? 1)),
           image_url: absoluteImageUrl(result.imageurl || service.imageurl),
@@ -115,7 +117,7 @@ async function loadFamilyBatch(family: Family, cursor: string | null, batchSize:
       return (result.keys || []).filter((offer: any) => offer.key_id).map((offer: any) => ({
         kind: "game_key" as const,
         title: `${result.GameName || category.name} — ${offer.name}`,
-        category: `Game Keys / ${result.region || category.region || "Global"}`,
+        category: "Games",
         price: customerPrice(offer.price_usd),
         stock: Math.max(0, Number(offer.stock || 0)),
         image_url: absoluteImageUrl(result.imageurl || category.imageurl),
@@ -154,7 +156,7 @@ async function loadFamilyBatch(family: Family, cursor: string | null, batchSize:
       return {
         kind: "topup" as const,
         title: `${result.name || category.name} — ${offer.name}`,
-        category: "Game Top-Up",
+        category: "Games",
         price: customerPrice(offer.price_usd),
         stock: Math.max(0, Number(offer.stock ?? 1)),
         image_url: absoluteImageUrl(result.imageurl || category.imageurl),
@@ -165,6 +167,27 @@ async function loadFamilyBatch(family: Family, cursor: string | null, batchSize:
     });
   })).flat();
   return { products, nextCursor: page.nextCursor, total: page.total };
+}
+
+async function refreshCategoryCounts(supabase: ReturnType<typeof db>, entries: Array<{ parent: string; subcategory: string }>) {
+  const touched = new Map<string, { parent: string; subcategory: string }>();
+  for (const entry of entries) {
+    touched.set(`${entry.parent}\u0000${entry.subcategory}`, entry);
+    touched.set(`${entry.parent}\u0000`, { parent: entry.parent, subcategory: "" });
+  }
+
+  for (const entry of touched.values()) {
+    let query = supabase
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .eq("parent_category", entry.parent)
+      .not("voucher_codes", "is", null)
+      .neq("voucher_codes", "");
+    if (entry.subcategory) query = query.eq("subcategory", entry.subcategory);
+    const { count } = await query;
+    const name = entry.subcategory ? `${entry.parent} / ${entry.subcategory}` : entry.parent;
+    await supabase.from("categories").update({ product_count: count || 0 }).eq("name", name);
+  }
 }
 
 async function syncProducts(supabase: ReturnType<typeof db>, catalog: CatalogProduct[]) {
@@ -179,24 +202,53 @@ async function syncProducts(supabase: ReturnType<typeof db>, catalog: CatalogPro
     if (item.source_url) existingMap.set(item.source_url, item.id);
   }
 
-  const categoryNames = Array.from(new Set(catalog.filter((item) => item.stock > 0).map((item) => item.category)));
-  const { data: existingCategories } = await supabase.from("categories").select("id,name,image_url");
+  const classifiedCatalog = catalog.map((item) => {
+    const classification = classifyFazerProduct(item.kind, item.title);
+    return { item, classification };
+  });
+
+  const categoryEntries = new Map<string, { name: string; parent: string; subcategory: string; image_url: string | null }>();
+  for (const { item, classification } of classifiedCatalog) {
+    const parentKey = `${classification.parent_category}\u0000`;
+    const subKey = `${classification.parent_category}\u0000${classification.subcategory}`;
+    if (!categoryEntries.has(parentKey)) categoryEntries.set(parentKey, {
+      name: classification.parent_category,
+      parent: classification.parent_category,
+      subcategory: "",
+      image_url: item.image_url,
+    });
+    if (!categoryEntries.has(subKey)) categoryEntries.set(subKey, {
+      name: `${classification.parent_category} / ${classification.subcategory}`,
+      parent: classification.parent_category,
+      subcategory: classification.subcategory,
+      image_url: item.image_url,
+    });
+  }
+
+  const { data: existingCategories } = await supabase.from("categories").select("id,name,image_url,parent_category,subcategory");
   const categoryMap = new Map<string, any>((existingCategories || []).map((item) => [item.name, item]));
-  for (const name of categoryNames) {
-    if (!categoryMap.has(name)) {
-      const image = catalog.find((item) => item.category === name && item.image_url)?.image_url || null;
-      const { data, error } = await supabase.from("categories").insert({ name, image_url: image }).select("id,name,image_url").single();
-      if (!error && data) categoryMap.set(name, data);
+  for (const entry of categoryEntries.values()) {
+    if (!categoryMap.has(entry.name)) {
+      const { data, error } = await supabase.from("categories").insert({
+        name: entry.name,
+        parent_category: entry.parent,
+        subcategory: entry.subcategory || null,
+        image_url: entry.image_url,
+        product_count: 0,
+      }).select("id,name,image_url,parent_category,subcategory").single();
+      if (!error && data) categoryMap.set(entry.name, data);
     }
   }
 
   let added = 0;
   let updated = 0;
   let hidden = 0;
-  for (const item of catalog) {
+  for (const { item, classification } of classifiedCatalog) {
     const payload = {
       title: item.title,
-      category: item.category,
+      category: classification.parent_category,
+      parent_category: classification.parent_category,
+      subcategory: classification.subcategory,
       price: item.price,
       image_url: item.image_url,
       description: item.description,
@@ -211,26 +263,43 @@ async function syncProducts(supabase: ReturnType<typeof db>, catalog: CatalogPro
       updated++;
       if (item.stock <= 0) hidden++;
     } else {
-      const { error } = await supabase.from("products").insert({ ...payload, source_url: item.source_url, views: 0, sold_count: 0 });
-      if (error) throw error;
-      added++;
+      const { data, error } = await supabase.from("products").insert({ ...payload, source_url: item.source_url, views: 0, sold_count: 0 }).select("id").single();
+      if (error) {
+        if (error.code !== "23505") throw error;
+        const { data: collision, error: collisionError } = await supabase.from("products").select("id").eq("source_url", item.source_url).maybeSingle();
+        if (collisionError || !collision) throw collisionError || new Error(`Could not resolve duplicate source: ${item.source_url}`);
+        existingMap.set(item.source_url, collision.id);
+        const { error: updateError } = await supabase.from("products").update(payload).eq("id", collision.id);
+        if (updateError) throw updateError;
+        updated++;
+      } else {
+        existingMap.set(item.source_url, data.id);
+        added++;
+      }
       if (item.stock <= 0) hidden++;
     }
   }
+
+  await refreshCategoryCounts(supabase, Array.from(categoryEntries.values()).map((entry) => ({ parent: entry.parent, subcategory: entry.subcategory })));
   return { added, updated, hidden };
 }
 
 async function readState(supabase: ReturnType<typeof db>, family: Family) {
-  const { data, error } = await supabase.from("provider_sync_state").select("cursor,completed_at").eq("provider", PROVIDER).eq("family", family).maybeSingle();
+  const { data, error } = await supabase.from("provider_sync_state").select("cursor,completed_at,cursor_history").eq("provider", PROVIDER).eq("family", family).maybeSingle();
   if (error) throw error;
-  return { cursor: data?.cursor || null, completedAt: data?.completed_at || null };
+  return {
+    cursor: data?.cursor || null,
+    completedAt: data?.completed_at || null,
+    cursorHistory: Array.isArray(data?.cursor_history) ? data.cursor_history as string[] : [],
+  };
 }
 
-async function writeState(supabase: ReturnType<typeof db>, family: Family, cursor: string | null, lastError: string | null = null) {
+async function writeState(supabase: ReturnType<typeof db>, family: Family, cursor: string | null, cursorHistory: string[], lastError: string | null = null) {
   const { error } = await supabase.from("provider_sync_state").upsert({
     provider: PROVIDER,
     family,
     cursor,
+    cursor_history: cursorHistory,
     completed_at: cursor ? null : new Date().toISOString(),
     updated_at: new Date().toISOString(),
     last_error: lastError,
@@ -258,24 +327,32 @@ export async function GET(req: Request) {
   const errors: Array<Record<string, unknown>> = [];
   for (const family of families) {
     let currentCursor: string | null = null;
+    let cursorHistory: string[] = [];
     try {
       const state = await readState(supabase, family);
       currentCursor = state.cursor;
+      cursorHistory = state.cursorHistory;
       const batch = await loadFamilyBatch(family, state.cursor, batchSize);
       const sync = await syncProducts(supabase, batch.products as CatalogProduct[]);
-      await writeState(supabase, family, batch.nextCursor);
+      const history = Array.from(new Set([...cursorHistory, ...(currentCursor ? [currentCursor] : [])])).slice(-1000);
+      const repeatedCursor = Boolean(batch.nextCursor && history.includes(batch.nextCursor));
+      const nextCursor = repeatedCursor ? null : batch.nextCursor;
+      if (nextCursor) history.push(nextCursor);
+      await writeState(supabase, family, nextCursor, history);
       results.push({
         family,
         processed_categories: family === "manual" ? null : batchSize,
         catalog_count: batch.products.length,
-        next_cursor: batch.nextCursor,
-        complete: !batch.nextCursor,
+        provider_total: batch.total,
+        next_cursor: nextCursor,
+        repeated_cursor: repeatedCursor,
+        complete: !nextCursor,
         ...sync,
       });
     } catch (error: any) {
       console.error(`FazerCards ${family} sync failed:`, error);
       try {
-        await writeState(supabase, family, currentCursor, String(error?.message || "Sync failed").slice(0, 500));
+        await writeState(supabase, family, currentCursor, cursorHistory, String(error?.message || "Sync failed").slice(0, 500));
       } catch (stateError) {
         console.error("Could not persist FazerCards sync error:", stateError);
       }
