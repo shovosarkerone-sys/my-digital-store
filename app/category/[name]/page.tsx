@@ -66,7 +66,7 @@ export default function CategoryProductsPage() {
 
       if (cancelled) return;
       const rows = (data || []) as unknown as Product[];
-      setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes)));
+      setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock)));
       setNextOffset(rows.length);
       setHasMore(rows.length === PAGE_SIZE);
       loadedCatalogKey.current = requestKey;
@@ -84,7 +84,7 @@ export default function CategoryProductsPage() {
       if (subcategoryName) query = query.eq("subcategory", subcategoryName);
       const { data } = await query.order("id", { ascending: false }).range(nextOffset, nextOffset + PAGE_SIZE - 1);
       const rows = (data || []) as unknown as Product[];
-      const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
+      const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock));
       setProducts((current) => {
         const ids = new Set(current.map((item) => item.id));
         return [...current, ...visible.filter((item) => !ids.has(item.id))];

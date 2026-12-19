@@ -82,7 +82,7 @@ function SearchResults() {
         if (error) throw error;
 
         if (data) {
-          const matchedResults = data.filter((item) => isFazerProductVisible(item.source_url, item.voucher_codes)).filter((item) => {
+          const matchedResults = data.filter((item) => isFazerProductVisible(item.source_url, item.voucher_codes, item.provider_stock)).filter((item) => {
             const targetText = `${item.title} ${item.category}`.toLowerCase();
             return words.every((word) => targetText.includes(word));
           });

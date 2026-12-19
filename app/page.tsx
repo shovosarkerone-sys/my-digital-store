@@ -41,7 +41,7 @@ export default async function HomePage() {
 
   return (
     <StoreFront
-      initialProducts={rawProducts.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes))}
+      initialProducts={rawProducts.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock))}
       categories={categoryRows}
       initialOffset={rawProducts.length}
       initialHasMore={rawProducts.length === PAGE_SIZE}

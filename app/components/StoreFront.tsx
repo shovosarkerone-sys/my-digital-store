@@ -159,7 +159,7 @@ export default function StoreFront({
         .range(nextOffset, nextOffset + pageSize - 1);
       const rows = (data || []) as unknown as Product[];
       if (!error) {
-        const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
+        const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock));
         setProducts((current) => {
           const ids = new Set(current.map((item) => item.id));
           return [...current, ...visible.filter((item) => !ids.has(item.id))];

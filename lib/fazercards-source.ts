@@ -128,6 +128,18 @@ export function isFazerSource(sourceUrl?: string | null) {
   return Boolean(sourceUrl && sourceUrl.startsWith(PREFIX));
 }
 
-export function isFazerProductVisible(sourceUrl?: string | null, voucherCodes?: string | null) {
-  return !isFazerSource(sourceUrl) || Boolean(voucherCodes && voucherCodes.trim());
+/**
+ * Keep the last successfully synced provider catalog in Supabase visible even
+ * when the provider API/trial is temporarily unavailable. Numeric stock is the
+ * last known provider snapshot; null means the provider did not expose a count.
+ */
+export function isFazerProductVisible(
+  sourceUrl?: string | null,
+  voucherCodes?: string | null,
+  providerStock?: number | null,
+) {
+  if (!isFazerSource(sourceUrl)) return true;
+  if (typeof providerStock === "number") return providerStock > 0;
+  if (providerStock === null) return true;
+  return Boolean(voucherCodes && voucherCodes.trim());
 }

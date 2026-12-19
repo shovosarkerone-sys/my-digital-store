@@ -60,7 +60,7 @@ export default function AllProductsPage() {
       if (cancelled) return;
 
       const rows = (productData || []) as unknown as Product[];
-      setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes)));
+      setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock)));
       setCategories(categoryData || []);
       setNextOffset(rows.length);
       setHasMore(rows.length === PAGE_SIZE);
@@ -83,7 +83,7 @@ export default function AllProductsPage() {
         .range(nextOffset, nextOffset + PAGE_SIZE - 1);
 
       const rows = (data || []) as unknown as Product[];
-      const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
+      const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock));
       setProducts((current) => {
         const ids = new Set(current.map((item) => item.id));
         return [...current, ...visible.filter((item) => !ids.has(item.id))];
