@@ -17,6 +17,7 @@ interface Category {
   id: number;
   name: string;
   image_url?: string | null;
+  image_override?: boolean | null;
   parent_category?: string | null;
   subcategory?: string | null;
   product_count?: number | null;
@@ -51,7 +52,7 @@ export default function AllProductsPage() {
           .select("*")
           .order("id", { ascending: false })
           .range(0, PAGE_SIZE - 1),
-        supabase.from("categories").select("id, name, image_url, parent_category, subcategory, product_count").order("name"),
+        supabase.from("categories").select("id, name, image_url, image_override, parent_category, subcategory, product_count").order("name"),
       ]);
 
       if (cancelled) return;

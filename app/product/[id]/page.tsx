@@ -29,6 +29,7 @@ export default function ProductDetailPage() {
     id: number;
     name: string;
     image_url?: string | null;
+    image_override?: boolean | null;
     parent_category?: string | null;
     subcategory?: string | null;
   }>>([]);
@@ -57,7 +58,7 @@ export default function ProductDetailPage() {
         setProduct(data);
         const { data: categoryData } = await supabase
           .from("categories")
-          .select("id, name, image_url, parent_category, subcategory");
+          .select("id, name, image_url, image_override, parent_category, subcategory");
         setCategories(categoryData || []);
         const providerMeta = parseFazerSource(data.source_url);
         setBuyerFields(Object.fromEntries((providerMeta?.fields || []).map((field) => [field.key, ""])));

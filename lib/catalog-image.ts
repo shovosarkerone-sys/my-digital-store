@@ -2,6 +2,7 @@ export interface CategoryImageEntry {
   id?: number;
   name?: string | null;
   image_url?: string | null;
+  image_override?: boolean | null;
   parent_category?: string | null;
   subcategory?: string | null;
 }
@@ -49,7 +50,10 @@ export function getCategoryImageUrl(
 
   if (!productParent && !productSubcategory) return null;
 
-  const entries = categories.filter((category) => Boolean(category.image_url));
+  // Only images explicitly chosen by an administrator are overrides. Provider
+  // thumbnails stored on category rows remain fallback artwork for category
+  // cards, so a parent category selection always has predictable behavior.
+  const entries = categories.filter((category) => category.image_override === true && Boolean(category.image_url));
 
   if (productSubcategory) {
     const exact = entries.find((category) => {

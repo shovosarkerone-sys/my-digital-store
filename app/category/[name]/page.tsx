@@ -17,6 +17,7 @@ interface CategoryImageEntry {
   id: number;
   name: string;
   image_url?: string | null;
+  image_override?: boolean | null;
   parent_category?: string | null;
   subcategory?: string | null;
 }
@@ -41,7 +42,7 @@ export default function CategoryProductsPage() {
   useEffect(() => {
     supabase
       .from("categories")
-      .select("id, name, image_url, parent_category, subcategory")
+      .select("id, name, image_url, image_override, parent_category, subcategory")
       .then(({ data }) => setCategories(data || []));
   }, []);
 

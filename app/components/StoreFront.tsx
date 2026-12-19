@@ -35,6 +35,7 @@ interface Category {
   id: number;
   name: string;
   image_url?: string | null;
+  image_override?: boolean | null;
   parent_category?: string | null;
   subcategory?: string | null;
   product_count?: number | null;

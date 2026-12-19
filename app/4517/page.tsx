@@ -26,6 +26,7 @@ interface Category {
   id: number;
   name: string;
   image_url?: string | null;
+  image_override?: boolean | null;
   parent_category?: string | null;
   subcategory?: string | null;
   product_count?: number | null;
@@ -98,6 +99,7 @@ export default function SecretAdminPortal() {
   const [categoryImageFile, setCategoryImageFile] = useState<File | null>(null);
   const [categoryImagePreview, setCategoryImagePreview] = useState<string | null>(null);
   const [existingCategoryImageUrl, setExistingCategoryImageUrl] = useState<string | null>(null);
+  const [existingCategoryImageOverride, setExistingCategoryImageOverride] = useState(false);
   
   // Status message
   const [message, setMessage] = useState("");
@@ -316,23 +318,25 @@ export default function SecretAdminPortal() {
     try {
       if (editingCategoryId) {
         let finalCatImageUrl = existingCategoryImageUrl;
+        let finalImageOverride = existingCategoryImageOverride;
         if (categoryImageFile) {
           finalCatImageUrl = await uploadImageToStorage(categoryImageFile, "categories", String(editingCategoryId));
+          finalImageOverride = true;
         }
-        const payload = { name: categoryName.trim(), image_url: finalCatImageUrl };
+        const payload = { name: categoryName.trim(), image_url: finalCatImageUrl, image_override: finalImageOverride };
         const { error } = await supabase.from("categories").update(payload).eq("id", editingCategoryId);
         if (error) throw error;
         setMessage("Category image updated. Every product in this category now uses it automatically.");
       } else {
         const { data: newCategory, error } = await supabase
           .from("categories")
-          .insert([{ name: categoryName.trim(), image_url: null }])
+          .insert([{ name: categoryName.trim(), image_url: null, image_override: false }])
           .select("id")
           .single();
         if (error) throw error;
         if (categoryImageFile && newCategory?.id) {
           const finalCatImageUrl = await uploadImageToStorage(categoryImageFile, "categories", String(newCategory.id));
-          const { error: imageError } = await supabase.from("categories").update({ image_url: finalCatImageUrl }).eq("id", newCategory.id);
+          const { error: imageError } = await supabase.from("categories").update({ image_url: finalCatImageUrl, image_override: true }).eq("id", newCategory.id);
           if (imageError) throw imageError;
         }
         setMessage("Category created successfully.");
@@ -342,11 +346,12 @@ export default function SecretAdminPortal() {
   };
 
   const resetCategoryForm = () => {
-    setEditingCategoryId(null); setCategoryName(""); setCategoryImageFile(null); setCategoryImagePreview(null); setExistingCategoryImageUrl(null);
+    setEditingCategoryId(null); setCategoryName(""); setCategoryImageFile(null); setCategoryImagePreview(null); setExistingCategoryImageUrl(null); setExistingCategoryImageOverride(false);
   };
 
   const startEditCategory = (cat: Category) => {
     setEditingCategoryId(cat.id); setCategoryName(cat.name); setExistingCategoryImageUrl(cat.image_url || null);
+    setExistingCategoryImageOverride(cat.image_override === true);
     setCategoryImagePreview(cat.image_url || null); setCategoryImageFile(null); setActiveTab("categories"); window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -626,6 +631,9 @@ export default function SecretAdminPortal() {
                 <div className="flex-1 space-y-1">
                   <input type="file" id="admin-cat-img" accept="image/*" onChange={handleCategoryImageChange} className="hidden" />
                   <label htmlFor="admin-cat-img" className="inline-block px-3 py-1.5 bg-slate-100 text-xs font-semibold rounded-lg cursor-pointer border border-slate-300">{editingCategoryId ? "Replace Category Image" : "Upload Category Image"}</label>
+                  {editingCategoryId && existingCategoryImageOverride && (
+                    <button type="button" onClick={() => { setCategoryImageFile(null); setCategoryImagePreview(null); setExistingCategoryImageUrl(null); setExistingCategoryImageOverride(false); }} className="ml-2 text-[10px] font-bold text-rose-500 hover:text-rose-600">Remove shared image</button>
+                  )}
                   <p className="text-[10px] text-slate-500 dark:text-slate-400">Recommended: square JPG, PNG, or WebP.</p>
                 </div>
               </div>
