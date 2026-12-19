@@ -21,7 +21,7 @@ export default function ProductDetailPage() {
   const [buyerEmail, setBuyerEmail] = useState("");
   const [processingPayment, setProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"cryptomus" | "binance_pay">("cryptomus");
+  const [paymentMethod, setPaymentMethod] = useState<"cryptomus" | "bkash" | "binance_pay">("bkash");
   const [transactionId, setTransactionId] = useState("");
   const [binanceSubmitted, setBinanceSubmitted] = useState(false);
   const [submittedOrderId, setSubmittedOrderId] = useState("");
@@ -113,14 +113,20 @@ export default function ProductDetailPage() {
   const fazerMeta = parseFazerSource(product.source_url);
   const isFazerProduct = Boolean(fazerMeta);
   const providerOrderingEnabled = process.env.NEXT_PUBLIC_FAZERCARDS_ORDERING_ENABLED === "true";
+  const manualPaymentEnabled = process.env.NEXT_PUBLIC_MANUAL_PAYMENT_ENABLED !== "false";
   const stockCount = getProductStock(product);
   const isManual = product.delivery_type === "manual";
+  const providerStockAvailable = stockCount === null || stockCount > 0;
   const isAvailable = isFazerProduct
-    ? providerOrderingEnabled && (stockCount === null || stockCount > 0)
+    ? providerStockAvailable && (providerOrderingEnabled || manualPaymentEnabled)
     : (isManual ? true : (stockCount ?? 0) > 0);
+  const showCryptomus = !isFazerProduct || providerOrderingEnabled;
+  const usdToBdtRate = Number(process.env.NEXT_PUBLIC_USD_TO_BDT_RATE || "125");
+  const bkashNumber = process.env.NEXT_PUBLIC_BKASH_NUMBER || "01797362397";
   const isOfficial = !product.seller_id || product.seller_name === "Official Store";
   const hasDiscount = Boolean(product.discount_price && product.discount_price < product.price && (!product.discount_until || new Date(product.discount_until) > new Date()));
   const finalPrice = hasDiscount ? product.discount_price : product.price;
+  const expectedBdt = Math.ceil(Number(finalPrice) * (Number.isFinite(usdToBdtRate) && usdToBdtRate > 0 ? usdToBdtRate : 125));
   const discountPercent = hasDiscount && product.price > 0 ? (((product.price - product.discount_price) / product.price) * 100).toFixed(2) : null;
   const whatsappMessage = encodeURIComponent(`Hello Inskeys, I would like to purchase: "${product.title}" (Price: $${finalPrice} USD). Is it available?`);
   const whatsappUrl = `https://wa.me/8801797362397?text=${whatsappMessage}`;
@@ -167,7 +173,7 @@ export default function ProductDetailPage() {
     }
   };
 
-  const handleBinanceSubmission = async (e: React.FormEvent) => {
+  const handleManualPaymentSubmission = async (e: React.FormEvent) => {
     e.preventDefault();
     const emailToUse = buyerEmail.trim() || currentUserEmail;
     if (!emailToUse || !emailToUse.includes("@")) {
@@ -175,7 +181,7 @@ export default function ProductDetailPage() {
       return;
     }
     if (!transactionId.trim()) {
-      setPaymentError("Please enter your Binance Pay transaction ID.");
+      setPaymentError(`Please enter your ${paymentMethod === "bkash" ? "bKash" : "Binance Pay"} transaction ID.`);
       return;
     }
     setProcessingPayment(true);
@@ -184,7 +190,7 @@ export default function ProductDetailPage() {
       const res = await fetch("/api/checkout/binance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: product.id, buyerEmail: emailToUse, transactionId: transactionId.trim(), buyerFields }),
+        body: JSON.stringify({ productId: product.id, buyerEmail: emailToUse, transactionId: transactionId.trim(), paymentMethod, buyerFields }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -256,7 +262,7 @@ export default function ProductDetailPage() {
               <div className="flex items-center gap-2 text-[11px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 p-2.5 rounded-xl"><span>🛡️</span><span><strong>36-Hour Buyer Protection:</strong> Funds are held in escrow until product activation validity is confirmed.</span></div>
             </div>
             <div className="space-y-3 pt-2">
-              <button type="button" onClick={() => setIsPaymentModalOpen(true)} disabled={!isAvailable} className={`w-full py-3.5 rounded-2xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer ${isAvailable ? "bg-[#0052FF] hover:bg-[#0043D1] text-white shadow-blue-500/20 active:scale-98" : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-300 dark:border-slate-700"}`}><span>{isAvailable ? "Pay with Crypto" : isFazerProduct && !providerOrderingEnabled ? "Provider balance setup pending" : "Out of Stock"}</span></button>
+              <button type="button" onClick={() => setIsPaymentModalOpen(true)} disabled={!isAvailable} className={`w-full py-3.5 rounded-2xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer ${isAvailable ? "bg-[#0052FF] hover:bg-[#0043D1] text-white shadow-blue-500/20 active:scale-98" : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-300 dark:border-slate-700"}`}><span>{isAvailable ? "Choose Payment Method" : "Out of Stock"}</span></button>
               <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="w-full py-3.5 rounded-2xl font-bold text-sm transition-all duration-200 border border-[#25D366]/30 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] flex items-center justify-center gap-2.5 cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="w-5 h-5 fill-current"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 0 0-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z" /></svg><span>Buy via WhatsApp</span></a>
             </div>
           </div>
@@ -273,7 +279,7 @@ export default function ProductDetailPage() {
               <div className="space-y-4 text-center py-4">
                 <div className="mx-auto w-14 h-14 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center text-2xl">✓</div>
                 <h4 className="text-lg font-black text-slate-900 dark:text-white">Payment details submitted</h4>
-                <p className="text-xs text-slate-600 dark:text-slate-300">Your Binance Pay transaction ID has been received. Verification may take 3–30 minutes. Your order will be processed after we verify the payment.</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">Your payment transaction ID has been received. We will verify the payment and then release your digital order.</p>
                 <div className="rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 text-left"><p className="text-[10px] text-slate-500">Order ID</p><p className="font-mono text-xs break-all">{submittedOrderId}</p></div>
                 <button type="button" onClick={() => { setIsPaymentModalOpen(false); setBinanceSubmitted(false); setTransactionId(""); }} className="w-full rounded-xl bg-sky-600 text-white py-3 text-sm font-bold">Close</button>
               </div>
@@ -283,9 +289,10 @@ export default function ProductDetailPage() {
                   <div><p className="text-[11px] text-slate-500">{product.title}</p><p className="text-xs font-bold mt-1">Total payable</p></div>
                   <p className="text-xl font-black text-sky-600 dark:text-sky-400">${Number(finalPrice).toFixed(2)} USD</p>
                 </div>
-                <div className={isFazerProduct ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 gap-2"}>
-                  <button type="button" onClick={() => { setPaymentMethod("cryptomus"); setPaymentError(""); }} className={`rounded-xl border p-3 text-xs font-bold ${paymentMethod === "cryptomus" ? "border-sky-500 bg-sky-500/10 text-sky-600" : "border-slate-200 dark:border-slate-700"}`}>Cryptomus</button>
-                  {!isFazerProduct && <button type="button" onClick={() => { setPaymentMethod("binance_pay"); setPaymentError(""); }} className={`rounded-xl border p-3 text-xs font-bold ${paymentMethod === "binance_pay" ? "border-yellow-500 bg-yellow-500/10 text-yellow-700" : "border-slate-200 dark:border-slate-700"}`}>Binance Pay</button>}
+                <div className={`grid grid-cols-1 ${showCryptomus ? "sm:grid-cols-3" : "sm:grid-cols-2"} gap-2`}>
+                  {manualPaymentEnabled && <button type="button" onClick={() => { setPaymentMethod("bkash"); setPaymentError(""); }} className={`rounded-xl border p-3 text-xs font-bold ${paymentMethod === "bkash" ? "border-pink-500 bg-pink-500/10 text-pink-600" : "border-slate-200 dark:border-slate-700"}`}>bKash</button>}
+                  {manualPaymentEnabled && <button type="button" onClick={() => { setPaymentMethod("binance_pay"); setPaymentError(""); }} className={`rounded-xl border p-3 text-xs font-bold ${paymentMethod === "binance_pay" ? "border-yellow-500 bg-yellow-500/10 text-yellow-700" : "border-slate-200 dark:border-slate-700"}`}>Binance Pay</button>}
+                  {showCryptomus && <button type="button" onClick={() => { setPaymentMethod("cryptomus"); setPaymentError(""); }} className={`rounded-xl border p-3 text-xs font-bold ${paymentMethod === "cryptomus" ? "border-sky-500 bg-sky-500/10 text-sky-600" : "border-slate-200 dark:border-slate-700"}`}>Cryptomus</button>}
                 </div>
                 <div><label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Delivery Email Address *</label><input type="email" required value={buyerEmail} onChange={(e) => setBuyerEmail(e.target.value)} placeholder="your-email@example.com" className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" /></div>
                 {isFazerProduct && fazerMeta?.fields.length ? (
@@ -319,22 +326,30 @@ export default function ProductDetailPage() {
                     })}
                   </div>
                 ) : null}
-                {paymentMethod === "cryptomus" ? (
+                {paymentMethod === "cryptomus" && showCryptomus ? (
                   <div className="space-y-3">
                     <p className="text-xs text-slate-500">Pay securely using the supported crypto options on the Cryptomus invoice.</p>
                     <button type="button" disabled={processingPayment} onClick={handleProceedPayment} className="w-full py-3.5 rounded-xl bg-[#0052FF] hover:bg-[#0043D1] disabled:opacity-50 text-white text-sm font-extrabold">{processingPayment ? "Connecting..." : "Proceed to Cryptomus Invoice →"}</button>
                   </div>
                 ) : (
-                  <form onSubmit={handleBinanceSubmission} className="space-y-3">
-                    <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4 space-y-2">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">Pay with Binance Pay</p>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">Send exactly <strong>{Number(finalPrice).toFixed(2)} USD</strong> to the Binance Pay account below. Then enter the transaction ID from your payment receipt.</p>
-                      {process.env.NEXT_PUBLIC_BINANCE_PAY_QR_URL && <img src={process.env.NEXT_PUBLIC_BINANCE_PAY_QR_URL} alt="Binance Pay QR code" className="mx-auto max-h-40 object-contain rounded-lg" />}
-                      <div className="rounded-lg bg-white dark:bg-slate-900 p-3 text-xs"><p className="text-slate-500">Payee</p><p className="font-bold">{process.env.NEXT_PUBLIC_BINANCE_PAY_NAME || "Shadow--X"}</p><p className="text-slate-500 mt-2">Binance Pay ID</p><p className="font-mono font-bold break-all">{process.env.NEXT_PUBLIC_BINANCE_PAY_ID || "822846695"}</p></div>
-                    </div>
-                    <div><label className="block text-xs font-semibold mb-1.5 text-slate-700 dark:text-slate-300">Binance Pay Transaction ID *</label><input required value={transactionId} onChange={(e) => setTransactionId(e.target.value)} placeholder="Enter transaction ID" className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-3 text-xs font-mono focus:outline-none focus:border-yellow-500" /></div>
-                    <button type="submit" disabled={processingPayment || false} className="w-full py-3.5 rounded-xl bg-[#F0B90B] hover:bg-[#D9A500] disabled:opacity-50 text-slate-950 text-sm font-extrabold">{processingPayment ? "Submitting..." : "I have paid — Submit Transaction ID"}</button>
-                    <p className="text-[10px] text-slate-500 text-center">After submission, verification can take 3–30 minutes. We will deliver after confirming the payment.</p>
+                  <form onSubmit={handleManualPaymentSubmission} className="space-y-3">
+                    {paymentMethod === "bkash" ? (
+                      <div className="rounded-xl border border-pink-500/30 bg-pink-500/5 p-4 space-y-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">Pay with bKash Send Money</p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">Send exactly <strong>৳{expectedBdt.toLocaleString("en-BD")}</strong> to the bKash number below, then enter the TrxID from your receipt.</p>
+                        <div className="rounded-lg bg-white dark:bg-slate-900 p-3 text-xs"><p className="text-slate-500">bKash Send Money Number</p><p className="font-mono text-lg font-black tracking-wide">{bkashNumber}</p><p className="text-[10px] text-slate-500 mt-2">Rate used: ৳{(Number.isFinite(usdToBdtRate) && usdToBdtRate > 0 ? usdToBdtRate : 125).toLocaleString("en-BD")} = $1 USD</p></div>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4 space-y-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">Pay with Binance Pay</p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">Send exactly <strong>{Number(finalPrice).toFixed(2)} USD</strong> to the Binance Pay account below, then enter the transaction ID from your payment receipt.</p>
+                        {process.env.NEXT_PUBLIC_BINANCE_PAY_QR_URL && <img src={process.env.NEXT_PUBLIC_BINANCE_PAY_QR_URL} alt="Binance Pay QR code" className="mx-auto max-h-40 object-contain rounded-lg" />}
+                        <div className="rounded-lg bg-white dark:bg-slate-900 p-3 text-xs"><p className="text-slate-500">Payee</p><p className="font-bold">{process.env.NEXT_PUBLIC_BINANCE_PAY_NAME || "Shadow--X"}</p><p className="text-slate-500 mt-2">Binance Pay ID</p><p className="font-mono font-bold break-all">{process.env.NEXT_PUBLIC_BINANCE_PAY_ID || "822846695"}</p></div>
+                      </div>
+                    )}
+                    <div><label className="block text-xs font-semibold mb-1.5 text-slate-700 dark:text-slate-300">{paymentMethod === "bkash" ? "bKash TrxID" : "Binance Pay Transaction ID"} *</label><input required value={transactionId} onChange={(e) => setTransactionId(e.target.value)} placeholder={paymentMethod === "bkash" ? "Enter bKash TrxID" : "Enter transaction ID"} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-3 text-xs font-mono focus:outline-none focus:border-sky-500" /></div>
+                    <button type="submit" disabled={processingPayment || false} className={`w-full py-3.5 rounded-xl disabled:opacity-50 text-white text-sm font-extrabold ${paymentMethod === "bkash" ? "bg-pink-600 hover:bg-pink-700" : "bg-[#F0B90B] hover:bg-[#D9A500] text-slate-950"}`}>{processingPayment ? "Submitting..." : "I have paid — Submit Transaction ID"}</button>
+                    <p className="text-[10px] text-slate-500 text-center">After submission, we will verify the payment and release the digital delivery.</p>
                   </form>
                 )}
                 {paymentError && <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 p-3 text-xs text-rose-600">{paymentError}</div>}

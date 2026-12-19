@@ -63,18 +63,24 @@ export default function AdminOrdersPage() {
     setLoading(false);
   }, []);
 
-  const reviewBinanceOrder = async (orderId: number, action: "approve" | "reject" | "fulfill") => {
+  const reviewOrder = async (orderId: number, action: "approve" | "reject" | "fulfill" | "deliver") => {
+    let deliveryContent = "";
+    if (action === "deliver") {
+      deliveryContent = window.prompt("Paste the product code, activation key or delivery details for this buyer:")?.trim() || "";
+      if (!deliveryContent) return;
+    }
     const confirmText = action === "approve"
-      ? "Confirm that you checked the Binance Pay transaction and received the exact amount?"
+      ? "Confirm that you checked the payment transaction and received the exact amount?"
       : action === "fulfill" ? "Allocate the next available product code and email it to the buyer?"
-      : "Reject this Binance Pay order?";
+      : action === "deliver" ? "Send these delivery details to the buyer by email?"
+      : "Reject this manual payment order?";
     if (!window.confirm(confirmText)) return;
     setError("");
     try {
       const response = await fetch("/api/admin/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" }, credentials: "same-origin",
-        body: JSON.stringify({ orderId, action }),
+        body: JSON.stringify({ orderId, action, deliveryContent }),
       });
       const result = await response.json();
       if (!response.ok) {
@@ -187,7 +193,7 @@ export default function AdminOrdersPage() {
                           <td className="p-4 text-xs break-all">{order.user_email}</td>
                           <td className="p-4"><p className="font-semibold">{order.product_title}</p><p className="text-[11px] text-slate-500 mt-1">Product #{order.product_id ?? "—"} · {order.delivery_type || "auto"} delivery</p></td>
                           <td className="p-4 font-bold whitespace-nowrap">${Number(order.amount).toFixed(2)} {order.currency || "USD"}</td>
-                          <td className="p-4"><span className={"inline-flex px-2.5 py-1 rounded-full border text-[10px] font-bold uppercase " + (statusStyles[status] || statusStyles.cancelled)}>{status}</span><p className="text-[11px] text-slate-500 mt-1">{order.payment_provider}</p>{order.transaction_id && <p className="text-[10px] text-slate-500 mt-1 break-all">TXID: <span className="font-mono">{order.transaction_id}</span></p>}</td>
+                          <td className="p-4"><span className={"inline-flex px-2.5 py-1 rounded-full border text-[10px] font-bold uppercase " + (statusStyles[status] || statusStyles.cancelled)}>{status}</span><p className="text-[11px] text-slate-500 mt-1">{order.payment_provider === "bkash_manual" ? "bKash" : order.payment_provider === "binance_pay" ? "Binance Pay" : order.payment_provider}</p>{order.transaction_id && <p className="text-[10px] text-slate-500 mt-1 break-all">TXID: <span className="font-mono">{order.transaction_id}</span></p>}</td>
                           <td className="p-4"><button onClick={() => setExpandedId(expandedId === order.id ? null : order.id)} className="text-xs font-bold text-sky-600 dark:text-sky-400 hover:underline">{expandedId === order.id ? "Hide" : "View"} details</button></td>
                         </tr>
                         {expandedId === order.id && (
@@ -196,9 +202,10 @@ export default function AdminOrdersPage() {
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                                 <div><p className="text-slate-500 mb-1">Payment reference</p><p className="font-mono break-all">{order.payment_id}</p></div>
                                 <div><p className="text-slate-500 mb-1">36-hour protection expires</p><p>{order.protection_until ? formatDate(order.protection_until) : "Not set yet"}</p></div>
-                                {order.transaction_id && <div className="md:col-span-2"><p className="text-slate-500 mb-1">Binance Pay Transaction ID</p><p className="font-mono break-all font-bold">{order.transaction_id}</p><p className="text-[10px] text-amber-600 mt-1">Verify this transaction in your Binance Pay account before approving.</p></div>}
-                                {order.payment_provider === "binance_pay" && order.payment_status === "pending" && <div className="md:col-span-2 flex flex-wrap gap-2"><button onClick={() => reviewBinanceOrder(order.id, "approve")} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Verify & Approve Payment</button><button onClick={() => reviewBinanceOrder(order.id, "reject")} className="px-4 py-2 rounded-lg bg-rose-600/10 text-rose-600 border border-rose-500/20 text-xs font-bold">Reject Payment</button></div>}
-                                {order.payment_status === "completed" && (order.delivery_type || "auto") === "auto" && ["AUTO_DELIVERY_KEY_READY", "AUTO_DELIVERY_PENDING_STOCK", ""].includes(String(order.delivery_content || "")) && <div className="md:col-span-2"><button onClick={() => reviewBinanceOrder(order.id, "fulfill")} className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">Fulfill Delivery & Email Code</button><p className="text-[10px] text-amber-600 mt-1">Requires at least one real voucher code in product stock.</p></div>}
+                                {order.transaction_id && <div className="md:col-span-2"><p className="text-slate-500 mb-1">Payment Transaction ID</p><p className="font-mono break-all font-bold">{order.transaction_id}</p><p className="text-[10px] text-amber-600 mt-1">Verify this transaction in the relevant bKash or Binance Pay account before approving.</p></div>}
+                                {["binance_pay", "bkash_manual"].includes(order.payment_provider) && order.payment_status === "pending" && <div className="md:col-span-2 flex flex-wrap gap-2"><button onClick={() => reviewOrder(order.id, "approve")} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Verify & Approve Payment</button><button onClick={() => reviewOrder(order.id, "reject")} className="px-4 py-2 rounded-lg bg-rose-600/10 text-rose-600 border border-rose-500/20 text-xs font-bold">Reject Payment</button></div>}
+                                {order.payment_status === "completed" && order.delivery_content === "MANUAL_FULFILLMENT_PENDING" && <div className="md:col-span-2"><button onClick={() => reviewOrder(order.id, "deliver")} className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold">Enter Delivery & Email Buyer</button><p className="text-[10px] text-amber-600 mt-1">Paste the code or activation details you received from the supplier.</p></div>}
+                                {order.payment_status === "completed" && (order.delivery_type || "auto") === "auto" && ["AUTO_DELIVERY_KEY_READY", "AUTO_DELIVERY_PENDING_STOCK", ""].includes(String(order.delivery_content || "")) && <div className="md:col-span-2"><button onClick={() => reviewOrder(order.id, "fulfill")} className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">Fulfill Delivery & Email Code</button><p className="text-[10px] text-amber-600 mt-1">Requires at least one real voucher code in product stock.</p></div>}
                                 <div className="md:col-span-2"><p className="text-slate-500 mb-1">Delivery information</p><pre className="whitespace-pre-wrap break-words font-sans rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3">{order.delivery_content || "No delivery information recorded."}</pre></div>
                               </div>
                             </td>
@@ -212,7 +219,7 @@ export default function AdminOrdersPage() {
             </div>
           )}
         </section>
-        <p className="text-[11px] text-slate-500">Only orders recorded in the My Digital Store database are shown here. Cryptomus orders complete after a valid webhook. Binance Pay orders remain Pending until you verify the transaction ID and approve them here.</p>
+        <p className="text-[11px] text-slate-500">Only orders recorded in the My Digital Store database are shown here. Cryptomus orders complete after a valid webhook. bKash and Binance Pay orders remain Pending until you verify the transaction ID and approve them here.</p>
       </div>
     </main>
   );
