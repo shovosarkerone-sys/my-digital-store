@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
+import { getProductStock } from "@/lib/product-stock";
 
 interface SellerInfo {
   id: string;
@@ -29,9 +30,12 @@ interface Product {
   discount_until?: string | null;
   delivery_type?: "auto" | "manual";
   image_url: string | null;
+  source_url?: string | null;
   voucher_codes?: string | null;
   sold_count?: number;
   views?: number;
+  provider_stock?: number | null;
+  provider_stock_updated_at?: string | null;
 }
 
 interface LevelInfo {
@@ -106,7 +110,7 @@ export default function SellerPublicProfile() {
         // ২. এই সেলারের পণ্যসমূহ লোড
         const { data: productData } = await supabase
           .from("products")
-          .select("id, title, category, price, discount_price, discount_until, delivery_type, image_url, voucher_codes, sold_count, views")
+          .select("id, title, category, price, discount_price, discount_until, delivery_type, image_url, voucher_codes, provider_stock, provider_stock_updated_at, source_url, sold_count, views")
           .eq("seller_id", sellerId)
           .order("id", { ascending: false });
 
@@ -396,9 +400,7 @@ export default function SellerPublicProfile() {
               <div className="space-y-3">
                 {filteredProducts.map((product) => {
                   const imageSrc = getEffectiveCatalogImageUrl(product, categories);
-                  const stock = product.voucher_codes
-                    ? product.voucher_codes.split("\n").filter((c) => c.trim()).length
-                    : 0;
+                  const stock = getProductStock(product);
 
                   const hasDiscount = Boolean(
                     product.discount_price &&
@@ -455,7 +457,7 @@ export default function SellerPublicProfile() {
 
                             {product.delivery_type !== "manual" && (
                               <span className="bg-slate-100 dark:bg-slate-950 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium">
-                                Stock: <strong className={stock > 0 ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 dark:text-rose-400 font-bold"}>{stock}</strong>
+                                Stock: <strong className={stock === null || stock > 0 ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 dark:text-rose-400 font-bold"}>{stock === null ? "Available" : stock}</strong>
                               </span>
                             )}
 

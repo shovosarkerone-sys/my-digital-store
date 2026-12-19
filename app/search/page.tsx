@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
+import { getProductStock } from "@/lib/product-stock";
 import Image from "next/image";
 
 interface Product {
@@ -26,6 +27,8 @@ interface Product {
   voucher_codes?: string | null;
   source_url?: string | null;
   sold_count?: number;
+  provider_stock?: number | null;
+  provider_stock_updated_at?: string | null;
 }
 
 interface CategoryImageEntry {
@@ -95,14 +98,6 @@ function SearchResults() {
     fetchSearchResults();
   }, [query]);
 
-  const getStockCount = (voucherCodes?: string | null) => {
-    if (!voucherCodes) return 0;
-    return voucherCodes
-      .split("\n")
-      .map((c) => c.trim())
-      .filter((c) => c.length > 0).length;
-  };
-
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 md:p-10 transition-colors duration-200">
       <div className="max-w-5xl mx-auto space-y-6">
@@ -170,7 +165,7 @@ function SearchResults() {
         ) : (
           <div className="space-y-2.5 sm:space-y-3">
             {results.map((product) => {
-              const stock = getStockCount(product.voucher_codes);
+              const stock = getProductStock(product);
               const isOfficial = !product.seller_id || product.seller_name === "Official Store";
               const imageSrc = getCatalogImageUrl(getEffectiveCatalogImageUrl(product, categories));
 
@@ -257,7 +252,7 @@ function SearchResults() {
 
                         {product.delivery_type !== "manual" && (
                           <span className="bg-slate-100 dark:bg-slate-950 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium">
-                            Stock: <strong className={stock > 0 ? "text-emerald-500 dark:text-emerald-400 font-bold" : "text-rose-500 dark:text-rose-400 font-bold"}>{stock}</strong>
+                            Stock: <strong className={stock === null || stock > 0 ? "text-emerald-500 dark:text-emerald-400 font-bold" : "text-rose-500 dark:text-rose-400 font-bold"}>{stock === null ? "Available" : stock}</strong>
                           </span>
                         )}
 

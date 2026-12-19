@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
+import { getProductStock } from "@/lib/product-stock";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -19,6 +20,9 @@ interface Product {
   description: string;
   image_url: string | null;
   voucher_codes?: string | null;
+  source_url?: string | null;
+  provider_stock?: number | null;
+  provider_stock_updated_at?: string | null;
   sold_count?: number;
 }
 
@@ -505,7 +509,7 @@ export default function SecretAdminPortal() {
           ) : (
             <div className="space-y-2">
               {products.map((p) => {
-                const stock = p.voucher_codes ? p.voucher_codes.split("\n").filter((c) => c.trim()).length : 0;
+                const stock = getProductStock(p);
                 const hasDiscount = p.discount_price && p.discount_price < p.price;
                 const discountPercent = hasDiscount && p.price > 0 ? Math.round(((p.price - p.discount_price!) / p.price) * 100) : null;
                 const imageSrc = getEffectiveCatalogImageUrl(p, categories);
@@ -527,7 +531,7 @@ export default function SecretAdminPortal() {
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           {p.category} • {hasDiscount ? <><span className="line-through text-slate-400">${p.price}</span> <strong className="text-emerald-500">${p.discount_price}</strong></> : <strong>${p.price}</strong>}
-                          {" "}• Stock: {p.delivery_type === "manual" ? <strong className="text-amber-500">Manual</strong> : <strong className={stock > 0 ? "text-emerald-500" : "text-rose-500"}>{stock} codes</strong>}
+                          {" "}• Stock: {p.delivery_type === "manual" ? <strong className="text-amber-500">Manual</strong> : <strong className={stock === null || stock > 0 ? "text-emerald-500" : "text-rose-500"}>{stock === null ? "Available" : stock}{stock === null ? "" : " units"}</strong>}
                           {" "}• Sold: {p.sold_count || 0}
                         </p>
                       </div>

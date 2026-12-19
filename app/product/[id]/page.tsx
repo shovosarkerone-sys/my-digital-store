@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { parseFazerSource, type FazerField } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
+import { getProductStock } from "@/lib/product-stock";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -112,9 +113,11 @@ export default function ProductDetailPage() {
   const fazerMeta = parseFazerSource(product.source_url);
   const isFazerProduct = Boolean(fazerMeta);
   const providerOrderingEnabled = process.env.NEXT_PUBLIC_FAZERCARDS_ORDERING_ENABLED === "true";
-  const stockCount = product.voucher_codes ? product.voucher_codes.split("\n").map((c: string) => c.trim()).filter((c: string) => c.length > 0).length : 0;
+  const stockCount = getProductStock(product);
   const isManual = product.delivery_type === "manual";
-  const isAvailable = isFazerProduct ? providerOrderingEnabled && (isManual || stockCount > 0) : (isManual ? true : stockCount > 0);
+  const isAvailable = isFazerProduct
+    ? providerOrderingEnabled && (stockCount === null || stockCount > 0)
+    : (isManual ? true : (stockCount ?? 0) > 0);
   const isOfficial = !product.seller_id || product.seller_name === "Official Store";
   const hasDiscount = Boolean(product.discount_price && product.discount_price < product.price && (!product.discount_until || new Date(product.discount_until) > new Date()));
   const finalPrice = hasDiscount ? product.discount_price : product.price;
@@ -236,7 +239,7 @@ export default function ProductDetailPage() {
                 )}
                 {!isOfficial && <Link href={`/dashboard?tab=messages&contact=${encodeURIComponent(sellerEmail)}`} className="bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-500/20 px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1 transition"><span>💬</span><span>Chat with Seller</span></Link>}
                 {isManual ? <span className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1"><span>🕒</span> Manual Delivery</span> : <span className="bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1"><span>⚡</span> Auto Delivery</span>}
-                {!isManual && <span className="bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-lg font-medium text-slate-600 dark:text-slate-400">Stock: <strong className={stockCount > 0 ? "text-emerald-500 dark:text-emerald-400 font-bold" : "text-rose-500 dark:text-rose-400 font-bold"}>{stockCount} available</strong></span>}
+                {!isManual && <span className="bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-lg font-medium text-slate-600 dark:text-slate-400">Stock: <strong className={stockCount === null || stockCount > 0 ? "text-emerald-500 dark:text-emerald-400 font-bold" : "text-rose-500 dark:text-rose-400 font-bold"}>{stockCount === null ? "Available" : `${stockCount} available`}</strong></span>}
                 <span className="bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-lg font-medium text-slate-600 dark:text-slate-400">Sold: <strong className="text-slate-900 dark:text-white font-bold">{product.sold_count || 0}</strong></span>
               </div>
               <div className="bg-slate-100 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl flex items-center justify-between">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import { getEffectiveCatalogImageUrl, type CategoryImageEntry } from "@/lib/catalog-image";
+import { getProductStock } from "@/lib/product-stock";
 
 export interface CatalogProduct {
   id: number;
@@ -21,11 +22,8 @@ export interface CatalogProduct {
   voucher_codes?: string | null;
   sold_count?: number;
   source_url?: string | null;
-}
-
-function getStockCount(value?: string | null) {
-  if (!value) return 0;
-  return value.split("\n").map((item) => item.trim()).filter(Boolean).length;
+  provider_stock?: number | null;
+  provider_stock_updated_at?: string | null;
 }
 
 export default function ProductCard({
@@ -45,7 +43,7 @@ export default function ProductCard({
     ? Math.round(((product.price - product.discount_price!) / product.price) * 100)
     : 0;
   const isOfficial = !product.seller_id || product.seller_name === "Official Store" || product.seller_name === "FazerCards";
-  const stock = getStockCount(product.voucher_codes);
+  const stock = getProductStock(product);
 
   return (
     <Link
@@ -93,7 +91,7 @@ export default function ProductCard({
           </span>
           {product.delivery_type !== "manual" && (
             <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-1 text-emerald-600 sm:px-2 dark:text-emerald-400">
-              Stock {stock}
+              Stock {stock === null ? "Available" : stock}
             </span>
           )}
         </div>

@@ -18,12 +18,18 @@ type CatalogProduct = {
   parent_category?: string;
   subcategory?: string;
   price: number;
-  stock: number;
+  stock: number | null;
   image_url: string | null;
   source_url: string;
   description: string;
   delivery_type: "auto" | "manual";
 };
+
+function numericStock(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
+}
 
 function db() {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -99,7 +105,7 @@ async function loadFamilyBatch(family: Family, cursor: string | null, batchSize:
           title: `${result.category?.name || service.name} — ${offer.name}`,
           category: "Software",
           price: customerPrice(offer.price_usd),
-          stock: Math.max(0, Number(offer.stock ?? 1)),
+          stock: numericStock(offer.stock),
           image_url: absoluteImageUrl(result.imageurl || service.imageurl),
           source_url: makeFazerSource({ kind: "manual_service", categoryId: String(service.id), offerId: String(offer.id), fields }),
           description: `${result.info || service.info || "Digital service fulfilled by FazerCards."}${fieldsText(fields)}`,
@@ -119,7 +125,7 @@ async function loadFamilyBatch(family: Family, cursor: string | null, batchSize:
         title: `${result.GameName || category.name} — ${offer.name}`,
         category: "Games",
         price: customerPrice(offer.price_usd),
-        stock: Math.max(0, Number(offer.stock || 0)),
+        stock: numericStock(offer.stock),
         image_url: absoluteImageUrl(result.imageurl || category.imageurl),
         source_url: makeFazerSource({ kind: "game_key", categoryId: String(category.game_id), offerId: String(offer.key_id), fields: [] }),
         description: `Official game key for ${result.GameName || category.name}. Platform: ${result.platform || category.platform || "Digital"}. Instant delivery after payment confirmation.`,
@@ -138,7 +144,7 @@ async function loadFamilyBatch(family: Family, cursor: string | null, batchSize:
         title: `${result.name || category.name} — ${offer.name}`,
         category: "Gift Cards",
         price: customerPrice(offer.price_usd),
-        stock: Math.max(0, Number(offer.stock || 0)),
+        stock: numericStock(offer.stock),
         image_url: absoluteImageUrl(result.imageurl || category.imageurl),
         source_url: makeFazerSource({ kind: "gift_card", categoryId: String(category.category_id), offerId: String(offer.card_id), fields: [] }),
         description: `${result.name || category.name} digital gift card. Code delivered automatically after payment confirmation.`,
@@ -158,7 +164,7 @@ async function loadFamilyBatch(family: Family, cursor: string | null, batchSize:
         title: `${result.name || category.name} — ${offer.name}`,
         category: "Games",
         price: customerPrice(offer.price_usd),
-        stock: Math.max(0, Number(offer.stock ?? 1)),
+        stock: numericStock(offer.stock),
         image_url: absoluteImageUrl(result.imageurl || category.imageurl),
         source_url: makeFazerSource({ kind: "topup", categoryId: String(category.category_id), offerId: String(offer.offer_id), fields }),
         description: `${result.name || category.name} top-up. Your player information will be collected securely at checkout.${fieldsText(fields)}`,
@@ -254,14 +260,18 @@ async function syncProducts(supabase: ReturnType<typeof db>, catalog: CatalogPro
       description: item.description,
       delivery_type: item.delivery_type,
       seller_name: "FazerCards",
-      voucher_codes: item.stock > 0 ? "FAZERCARDS_STOCK_AVAILABLE" : "",
+      provider_stock: item.stock,
+      provider_stock_updated_at: new Date().toISOString(),
+      // This marker only controls visibility for provider products. The UI
+      // reads provider_stock for the actual number and never counts this as 1.
+      voucher_codes: item.stock === null || item.stock > 0 ? "FAZERCARDS_STOCK_AVAILABLE" : "",
     };
     const existingId = existingMap.get(item.source_url);
     if (existingId) {
       const { error } = await supabase.from("products").update(payload).eq("id", existingId);
       if (error) throw error;
       updated++;
-      if (item.stock <= 0) hidden++;
+      if (item.stock === 0) hidden++;
     } else {
       const { data, error } = await supabase.from("products").insert({ ...payload, source_url: item.source_url, views: 0, sold_count: 0 }).select("id").single();
       if (error) {
@@ -276,7 +286,7 @@ async function syncProducts(supabase: ReturnType<typeof db>, catalog: CatalogPro
         existingMap.set(item.source_url, data.id);
         added++;
       }
-      if (item.stock <= 0) hidden++;
+      if (item.stock === 0) hidden++;
     }
   }
 
