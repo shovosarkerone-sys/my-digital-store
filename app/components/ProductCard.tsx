@@ -29,9 +29,11 @@ export interface CatalogProduct {
 export default function ProductCard({
   product,
   categories = [],
+  priority = false,
 }: {
   product: CatalogProduct;
   categories?: CategoryImageEntry[];
+  priority?: boolean;
 }) {
   const imageSrc = getCatalogImageUrl(getEffectiveCatalogImageUrl(product, categories));
   const hasDiscount = Boolean(
@@ -57,7 +59,8 @@ export default function ProductCard({
           <img
             src={imageSrc}
             alt={product.title}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
             decoding="async"
             referrerPolicy="no-referrer"
             className="relative z-[1] h-full w-full object-cover transition duration-500 group-hover:scale-105"
@@ -79,11 +82,14 @@ export default function ProductCard({
         </div>
       </div>
 
-      <div className="flex min-h-[9.5rem] flex-1 flex-col p-2.5 sm:min-h-[10.5rem] sm:p-4">
+      <div className="flex min-h-[10.25rem] flex-1 flex-col p-2.5 sm:min-h-[11.25rem] sm:p-4">
         <span className="mb-1 line-clamp-1 text-[8px] font-black uppercase tracking-[0.1em] text-sky-600 sm:mb-1.5 sm:text-[9px] sm:tracking-[0.14em] dark:text-sky-400">
           {product.subcategory || product.category}
         </span>
-        <h3 className="line-clamp-2 min-h-[2.45rem] text-[11px] font-extrabold leading-snug text-slate-900 transition group-hover:text-sky-600 sm:min-h-[2.6rem] sm:text-sm dark:text-white dark:group-hover:text-sky-300">
+        <h3
+          title={product.title}
+          className="line-clamp-3 min-w-0 min-h-[3.15rem] overflow-hidden break-words text-[11px] font-extrabold leading-[1.35] text-slate-900 transition group-hover:text-sky-600 sm:min-h-[3.75rem] sm:text-sm sm:leading-snug dark:text-white dark:group-hover:text-sky-300"
+        >
           {product.title}
         </h3>
 

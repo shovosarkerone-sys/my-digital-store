@@ -193,11 +193,6 @@ export default function StoreFront({
       .sort((a, b) => rank(a.subcategory) - rank(b.subcategory) || Number(b.product_count || 0) - Number(a.product_count || 0) || (a.subcategory || "").localeCompare(b.subcategory || ""));
   }, [categories]);
 
-  const getStockCount = (voucherCodes?: string | null) => {
-    if (!voucherCodes) return 0;
-    return voucherCodes.split("\n").map((c) => c.trim()).filter((c) => c.length > 0).length;
-  };
-
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = searchQuery.trim();
@@ -310,9 +305,10 @@ export default function StoreFront({
                     <div className="p-2.5 bg-slate-50 dark:bg-slate-950/70 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-semibold px-4"><span>Matching Suggestions ({instantSuggestions.length})</span><span className="text-sky-500 dark:text-sky-400 text-[10px]">Instant View</span></div>
                     {instantSuggestions.map((item) => {
                       const hasDiscount = Boolean(item.discount_price && item.discount_price < item.price && (!item.discount_until || new Date(item.discount_until) > new Date()));
+                      const suggestionImage = getCatalogImageUrl(getEffectiveCatalogImageUrl(item, categories));
                       return (
                         <Link key={item.id} href={`/product/${item.id}`} className="flex items-center gap-3 p-3 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition group">
-                          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center relative">{getCatalogImageUrl(getEffectiveCatalogImageUrl(item, categories)) ? <img src={getCatalogImageUrl(getEffectiveCatalogImageUrl(item, categories))!} alt={item.title} referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition duration-200" /> : <span className="text-xs text-slate-400 dark:text-slate-600">🎮</span>}</div>
+                          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center relative">{suggestionImage ? <img src={suggestionImage} alt={item.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition duration-200" /> : <span className="text-xs text-slate-400 dark:text-slate-600">🎮</span>}</div>
                           <div className="flex-1 min-w-0"><h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-sky-500 dark:group-hover:text-sky-400 transition truncate">{item.title}</h4><div className="flex items-center gap-2 mt-0.5"><span className="text-[10px] text-slate-500 dark:text-slate-400">{item.category}</span>{item.delivery_type === "manual" && <span className="text-[9px] px-1.5 py-0.2 bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20 rounded font-semibold">🕒 Manual</span>}</div></div>
                           <div className="text-right shrink-0">{hasDiscount ? <div className="flex flex-col items-end"><span className="text-[10px] line-through text-slate-400 dark:text-slate-500">${item.price}</span><span className="text-xs font-bold text-emerald-500 dark:text-emerald-400">${item.discount_price}</span></div> : <span className="text-xs font-black text-sky-500 dark:text-sky-400 block">${item.price}</span>}</div>
                         </Link>
@@ -332,7 +328,7 @@ export default function StoreFront({
             {visibleCategories.map((cat) => (
               <div key={cat.id} className="group rounded-2xl border border-slate-200 bg-white p-3 text-center shadow-sm transition duration-200 hover:border-sky-500/50 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:bg-slate-800/50 dark:shadow-md">
                 <Link href={`/category/${encodeURIComponent(cat.name)}`} className="flex flex-col items-center">
-                  <div className="mb-2 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 transition duration-200 group-hover:scale-105 dark:border-slate-700 dark:bg-slate-800">{getCatalogImageUrl(cat.image_url) ? <img src={getCatalogImageUrl(cat.image_url)!} alt={cat.name} referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <span className="text-xl">🎮</span>}</div>
+                  <div className="mb-2 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 transition duration-200 group-hover:scale-105 dark:border-slate-700 dark:bg-slate-800">{getCatalogImageUrl(cat.image_url) ? <img src={getCatalogImageUrl(cat.image_url)!} alt={cat.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <span className="text-xl">🎮</span>}</div>
                   <span className="w-full truncate text-xs font-black text-slate-800 group-hover:text-sky-500 dark:text-slate-200 dark:group-hover:text-sky-400">{cat.name}</span>
                   <span className="mt-1 text-[10px] font-semibold text-slate-400">{cat.product_count || 0} products</span>
                 </Link>
@@ -356,7 +352,7 @@ export default function StoreFront({
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-500 dark:text-slate-400 text-sm shadow-sm">No products found matching your criteria.</div>
           ) : (
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {filteredProducts.map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}
+              {filteredProducts.map((product, index) => <ProductCard key={product.id} product={product} categories={categories} priority={index < 4} />)}
             </div>
           )}
           <InfiniteLoader loading={loadingMore} hasMore={hasMore} onLoadMore={loadMore} />

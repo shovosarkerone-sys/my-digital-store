@@ -34,6 +34,26 @@ function categoryParts(category: CategoryImageEntry) {
   };
 }
 
+// Product cards all receive the same category array. Build the override index
+// once per array instead of scanning every category for every card render.
+const categoryImageCache = new WeakMap<CategoryImageEntry[], Map<string, string>>();
+
+function getCategoryImageIndex(categories: CategoryImageEntry[]) {
+  const cached = categoryImageCache.get(categories);
+  if (cached) return cached;
+
+  const index = new Map<string, string>();
+  for (const category of categories) {
+    if (category.image_override !== true || !category.image_url) continue;
+    const parts = categoryParts(category);
+    if (!parts.parent && !parts.subcategory) continue;
+    index.set(`${parts.parent}|${parts.subcategory}`, category.image_url);
+  }
+
+  categoryImageCache.set(categories, index);
+  return index;
+}
+
 /**
  * Returns the most specific admin-selected image for a product.
  * A subcategory image wins over its parent category image, then the
@@ -53,21 +73,14 @@ export function getCategoryImageUrl(
   // Only images explicitly chosen by an administrator are overrides. Provider
   // thumbnails stored on category rows remain fallback artwork for category
   // cards, so a parent category selection always has predictable behavior.
-  const entries = categories.filter((category) => category.image_override === true && Boolean(category.image_url));
+  const index = getCategoryImageIndex(categories);
 
   if (productSubcategory) {
-    const exact = entries.find((category) => {
-      const parts = categoryParts(category);
-      return parts.parent === productParent && parts.subcategory === productSubcategory;
-    });
-    if (exact?.image_url) return exact.image_url;
+    const exact = index.get(`${productParent}|${productSubcategory}`);
+    if (exact) return exact;
   }
 
-  const parent = entries.find((category) => {
-    const parts = categoryParts(category);
-    return parts.parent === productParent && !parts.subcategory;
-  });
-  return parent?.image_url || null;
+  return index.get(`${productParent}|`) || null;
 }
 
 export function getEffectiveCatalogImageUrl(
