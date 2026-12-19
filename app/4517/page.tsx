@@ -100,6 +100,8 @@ export default function SecretAdminPortal() {
   const [categoryImagePreview, setCategoryImagePreview] = useState<string | null>(null);
   const [existingCategoryImageUrl, setExistingCategoryImageUrl] = useState<string | null>(null);
   const [existingCategoryImageOverride, setExistingCategoryImageOverride] = useState(false);
+  const [categorySearch, setCategorySearch] = useState("");
+  const [categoryScope, setCategoryScope] = useState<"parent" | "all">("parent");
   
   // Status message
   const [message, setMessage] = useState("");
@@ -389,6 +391,13 @@ export default function SecretAdminPortal() {
   const pendingSellersCount = sellers.filter((s) => s.verification_status === "pending").length;
   // Extract unique buyers from tickets
   const uniqueBuyers = Array.from(new Map(tickets.filter(t => t.role === 'buyer' && t.user_id).map(t => [t.user_id, t])).values());
+  const visibleCategoryRows = categories
+    .filter((category) => categoryScope === "all" || !category.subcategory)
+    .filter((category) => {
+      const query = categorySearch.trim().toLowerCase();
+      return !query || `${category.name} ${category.parent_category || ""} ${category.subcategory || ""}`.toLowerCase().includes(query);
+    })
+    .sort((a, b) => Number(Boolean(a.subcategory)) - Number(Boolean(b.subcategory)) || a.name.localeCompare(b.name));
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 md:p-10 max-w-5xl mx-auto space-y-6 transition-colors duration-200">
@@ -641,13 +650,23 @@ export default function SecretAdminPortal() {
             </form>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {categories.map((cat) => (
+            <div className="sm:col-span-2 flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <input type="search" value={categorySearch} onChange={(e) => setCategorySearch(e.target.value)} placeholder="Search a category or subcategory…" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900 sm:max-w-sm" />
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setCategoryScope("parent")} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${categoryScope === "parent" ? "bg-sky-500 text-white" : "bg-white text-slate-500 dark:bg-slate-900"}`}>Main categories</button>
+                  <button type="button" onClick={() => setCategoryScope("all")} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${categoryScope === "all" ? "bg-sky-500 text-white" : "bg-white text-slate-500 dark:bg-slate-900"}`}>All / search</button>
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">Showing {visibleCategoryRows.length} category rows. Main categories are selected by default so the panel stays fast.</p>
+            </div>
+            {visibleCategoryRows.map((cat) => (
               <div key={cat.id} className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-3 shadow-sm">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-12 h-12 bg-slate-100 rounded-lg overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center">
                     {cat.image_url ? <img src={cat.image_url} alt={cat.name} className="w-full h-full object-cover" /> : <span className="text-xs">🎮</span>}
                   </div>
-                  <div className="min-w-0"><h4 className="text-xs font-bold truncate">{cat.name}</h4><p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{cat.product_count || 0} products • one shared image</p></div>
+                  <div className="min-w-0"><h4 className="text-xs font-bold truncate">{cat.name}</h4><p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{cat.product_count || 0} products • {cat.image_override ? "custom shared image" : "original product images"}</p></div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button onClick={() => startEditCategory(cat)} className="text-xs text-sky-600 bg-sky-500/10 px-2.5 py-1 rounded-lg">Edit</button>
