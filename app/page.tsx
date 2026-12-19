@@ -1,18 +1,39 @@
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
+import { CATALOG_PRODUCT_COLUMNS } from "@/lib/catalog-products";
 import StoreFront from "./components/StoreFront";
 
 export const dynamic = "force-dynamic";
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 100;
 
 export default async function HomePage() {
   // ডাটাবেজ থেকে ক্যাটাগরি ও প্রোডাক্ট ফেচ করা
   const [{ data: products }, { data: categories }] = await Promise.all([
-    supabase.from("products").select("*").order("id", { ascending: false }).range(0, PAGE_SIZE - 1),
+    supabase.from("products").select(CATALOG_PRODUCT_COLUMNS).order("id", { ascending: false }).range(0, PAGE_SIZE - 1),
     supabase.from("categories").select("*").order("name", { ascending: true }),
   ]);
 
-  const rawProducts = products || [];
+  const rawProducts = (products || []) as unknown as Array<{
+    id: number;
+    title: string;
+    category: string;
+    parent_category?: string | null;
+    subcategory?: string | null;
+    price: number;
+    discount_price?: number | null;
+    discount_until?: string | null;
+    delivery_type?: "auto" | "manual";
+    description?: string;
+    image_url: string | null;
+    views?: number;
+    seller_id?: string | null;
+    seller_name?: string | null;
+    voucher_codes?: string | null;
+    source_url?: string | null;
+    sold_count?: number;
+    provider_stock?: number | null;
+    provider_stock_updated_at?: string | null;
+  }>;
   const categoryRows = categories || [];
   const totalCatalogCount = categoryRows
     .filter((category) => !category.subcategory)

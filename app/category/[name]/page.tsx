@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
+import { CATALOG_PRODUCT_COLUMNS } from "@/lib/catalog-products";
 import ProductCard, { type CatalogProduct } from "@/app/components/ProductCard";
 import InfiniteLoader from "@/app/components/InfiniteLoader";
 
@@ -22,7 +23,7 @@ interface CategoryImageEntry {
   subcategory?: string | null;
 }
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 100;
 
 export default function CategoryProductsPage() {
   const params = useParams();
@@ -38,6 +39,9 @@ export default function CategoryProductsPage() {
   const [nextOffset, setNextOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [sortOption, setSortOption] = useState("latest");
+  const loadedCatalogKey = useRef("");
+  const initialPrefetchKey = useRef("");
+  const catalogKey = `${categoryName}::${subcategoryName}`;
 
   useEffect(() => {
     supabase
@@ -54,16 +58,18 @@ export default function CategoryProductsPage() {
     let cancelled = false;
     async function loadCategoryProducts() {
       if (!categoryName) return;
+      const requestKey = `${categoryName}::${subcategoryName}`;
       setLoading(true);
-      let query = supabase.from("products").select("*").eq("parent_category", categoryName);
+      let query = supabase.from("products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
       if (subcategoryName) query = query.eq("subcategory", subcategoryName);
       const { data } = await query.order("id", { ascending: false }).range(0, PAGE_SIZE - 1);
 
       if (cancelled) return;
-      const rows = data || [];
+      const rows = (data || []) as unknown as Product[];
       setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes)));
       setNextOffset(rows.length);
       setHasMore(rows.length === PAGE_SIZE);
+      loadedCatalogKey.current = requestKey;
       setLoading(false);
     }
     loadCategoryProducts();
@@ -73,19 +79,35 @@ export default function CategoryProductsPage() {
   const loadMore = useCallback(async () => {
     if (!categoryName || loadingMore || !hasMore) return;
     setLoadingMore(true);
-    let query = supabase.from("products").select("*").eq("parent_category", categoryName);
-    if (subcategoryName) query = query.eq("subcategory", subcategoryName);
-    const { data } = await query.order("id", { ascending: false }).range(nextOffset, nextOffset + PAGE_SIZE - 1);
-    const rows = data || [];
-    const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
-    setProducts((current) => {
-      const ids = new Set(current.map((item) => item.id));
-      return [...current, ...visible.filter((item) => !ids.has(item.id))];
-    });
-    setNextOffset((offset) => offset + rows.length);
-    setHasMore(rows.length === PAGE_SIZE);
-    setLoadingMore(false);
+    try {
+      let query = supabase.from("products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
+      if (subcategoryName) query = query.eq("subcategory", subcategoryName);
+      const { data } = await query.order("id", { ascending: false }).range(nextOffset, nextOffset + PAGE_SIZE - 1);
+      const rows = (data || []) as unknown as Product[];
+      const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
+      setProducts((current) => {
+        const ids = new Set(current.map((item) => item.id));
+        return [...current, ...visible.filter((item) => !ids.has(item.id))];
+      });
+      setNextOffset((offset) => offset + rows.length);
+      setHasMore(rows.length === PAGE_SIZE);
+    } finally {
+      setLoadingMore(false);
+    }
   }, [categoryName, subcategoryName, hasMore, loadingMore, nextOffset]);
+
+  useEffect(() => {
+    if (
+      loading ||
+      loadedCatalogKey.current !== catalogKey ||
+      initialPrefetchKey.current === catalogKey ||
+      !hasMore ||
+      loadingMore ||
+      products.length === 0
+    ) return;
+    initialPrefetchKey.current = catalogKey;
+    void loadMore();
+  }, [catalogKey, hasMore, loadMore, loading, loadingMore, products.length]);
 
   const sortedProducts = useMemo(() => {
     return [...products].sort((a, b) => {

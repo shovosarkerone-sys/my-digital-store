@@ -20,7 +20,10 @@ export default function InfiniteLoader({
       (entries) => {
         if (entries[0]?.isIntersecting && !loading) onLoadMore();
       },
-      { rootMargin: "720px 0px" },
+      // Start the next request well before the user reaches the end. The
+      // catalog remains unbounded from the user's perspective, while the
+      // browser only keeps a manageable chunk in memory at a time.
+      { rootMargin: "2200px 0px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -31,7 +34,7 @@ export default function InfiniteLoader({
   }
 
   return (
-    <div ref={sentinelRef} className="flex min-h-20 items-center justify-center pt-6">
+    <div ref={sentinelRef} className="flex min-h-8 items-center justify-center pt-4">
       {loading && (
         <div className="flex items-center gap-2 text-xs font-semibold text-sky-600 dark:text-sky-400">
           <span className="h-2.5 w-2.5 animate-bounce rounded-full bg-sky-500 [animation-delay:-0.2s]" />

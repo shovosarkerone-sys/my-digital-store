@@ -49,6 +49,7 @@ export default function ProductCard({
     <Link
       href={`/product/${product.id}`}
       className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-500/10 sm:rounded-[1.35rem] dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-sky-500/50"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "320px" }}
     >
       <div className="relative aspect-square overflow-hidden bg-gradient-to-br from-slate-100 via-white to-sky-50 sm:aspect-[4/3] dark:from-slate-800 dark:via-slate-900 dark:to-slate-800">
         <span className="absolute inset-0 flex items-center justify-center text-3xl text-slate-300 sm:text-4xl dark:text-slate-700">🎮</span>
@@ -57,6 +58,7 @@ export default function ProductCard({
             src={imageSrc}
             alt={product.title}
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="relative z-[1] h-full w-full object-cover transition duration-500 group-hover:scale-105"
             onError={(event) => { event.currentTarget.style.display = "none"; }}

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
+import { CATALOG_PRODUCT_COLUMNS } from "@/lib/catalog-products";
 import { useTheme } from "next-themes";
 import ProductCard, { type CatalogProduct } from "./ProductCard";
 import InfiniteLoader from "./InfiniteLoader";
@@ -21,7 +22,7 @@ interface Product extends CatalogProduct {
   discount_price?: number | null;
   discount_until?: string | null;
   delivery_type?: "auto" | "manual";
-  description: string;
+  description?: string;
   image_url: string | null;
   views?: number;
   seller_id?: string | null;
@@ -70,7 +71,8 @@ export default function StoreFront({
   const [nextOffset, setNextOffset] = useState(initialOffset);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loadingMore, setLoadingMore] = useState(false);
-  const pageSize = 30;
+  const pageSize = 100;
+  const initialPrefetchStarted = useRef(false);
 
   useEffect(() => {
     setMounted(true);
@@ -149,22 +151,35 @@ export default function StoreFront({
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
-    const { data, error } = await supabase
-      .from("products")
-      .select("*")
-      .order("id", { ascending: false })
-      .range(nextOffset, nextOffset + pageSize - 1);
-    if (!error && data) {
-      const visible = data.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
-      setProducts((current) => {
-        const ids = new Set(current.map((item) => item.id));
-        return [...current, ...visible.filter((item) => !ids.has(item.id))];
-      });
-      setNextOffset((offset) => offset + data.length);
-      setHasMore(data.length === pageSize);
+    try {
+      const { data, error } = await supabase
+        .from("products")
+        .select(CATALOG_PRODUCT_COLUMNS)
+        .order("id", { ascending: false })
+        .range(nextOffset, nextOffset + pageSize - 1);
+      const rows = (data || []) as unknown as Product[];
+      if (!error) {
+        const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
+        setProducts((current) => {
+          const ids = new Set(current.map((item) => item.id));
+          return [...current, ...visible.filter((item) => !ids.has(item.id))];
+        });
+        setNextOffset((offset) => offset + rows.length);
+        setHasMore(rows.length === pageSize);
+      }
+    } finally {
+      setLoadingMore(false);
     }
-    setLoadingMore(false);
   }, [hasMore, loadingMore, nextOffset]);
+
+  // Warm the next chunk immediately after the first catalog chunk is visible.
+  // This removes the first-scroll wait without requesting the whole catalog at
+  // once or creating any new storage objects.
+  useEffect(() => {
+    if (initialPrefetchStarted.current || !hasMore || loadingMore) return;
+    initialPrefetchStarted.current = true;
+    void loadMore();
+  }, [hasMore, loadingMore, loadMore]);
   const parentCategories = useMemo(() => categories.filter((category) => !category.subcategory), [categories]);
   const visibleCategories = showAllCategories ? parentCategories : parentCategories.slice(0, 12);
   const subcategoriesFor = useCallback((parent: string) => {

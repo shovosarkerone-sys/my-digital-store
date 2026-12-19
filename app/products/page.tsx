@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
+import { CATALOG_PRODUCT_COLUMNS } from "@/lib/catalog-products";
 import ProductCard, { type CatalogProduct } from "@/app/components/ProductCard";
 import InfiniteLoader from "@/app/components/InfiniteLoader";
 
@@ -26,7 +27,7 @@ interface Category {
 type DeliveryFilter = "all" | "auto" | "manual";
 type SortOption = "newest" | "price_asc" | "price_desc" | "popular" | "sold";
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 100;
 
 export default function AllProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -35,6 +36,7 @@ export default function AllProductsPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
+  const initialPrefetchStarted = useRef(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -49,7 +51,7 @@ export default function AllProductsPage() {
       const [{ data: productData }, { data: categoryData }] = await Promise.all([
         supabase
           .from("products")
-          .select("*")
+          .select(CATALOG_PRODUCT_COLUMNS)
           .order("id", { ascending: false })
           .range(0, PAGE_SIZE - 1),
         supabase.from("categories").select("id, name, image_url, image_override, parent_category, subcategory, product_count").order("name"),
@@ -57,7 +59,7 @@ export default function AllProductsPage() {
 
       if (cancelled) return;
 
-      const rows = productData || [];
+      const rows = (productData || []) as unknown as Product[];
       setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes)));
       setCategories(categoryData || []);
       setNextOffset(rows.length);
@@ -73,22 +75,31 @@ export default function AllProductsPage() {
     if (loadingMore || !hasMore) return;
 
     setLoadingMore(true);
-    const { data } = await supabase
-      .from("products")
-      .select("*")
-      .order("id", { ascending: false })
-      .range(nextOffset, nextOffset + PAGE_SIZE - 1);
+    try {
+      const { data } = await supabase
+        .from("products")
+        .select(CATALOG_PRODUCT_COLUMNS)
+        .order("id", { ascending: false })
+        .range(nextOffset, nextOffset + PAGE_SIZE - 1);
 
-    const rows = data || [];
-    const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
-    setProducts((current) => {
-      const ids = new Set(current.map((item) => item.id));
-      return [...current, ...visible.filter((item) => !ids.has(item.id))];
-    });
-    setNextOffset((offset) => offset + rows.length);
-    setHasMore(rows.length === PAGE_SIZE);
-    setLoadingMore(false);
+      const rows = (data || []) as unknown as Product[];
+      const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes));
+      setProducts((current) => {
+        const ids = new Set(current.map((item) => item.id));
+        return [...current, ...visible.filter((item) => !ids.has(item.id))];
+      });
+      setNextOffset((offset) => offset + rows.length);
+      setHasMore(rows.length === PAGE_SIZE);
+    } finally {
+      setLoadingMore(false);
+    }
   }, [hasMore, loadingMore, nextOffset]);
+
+  useEffect(() => {
+    if (loading || initialPrefetchStarted.current || !hasMore || loadingMore || products.length === 0) return;
+    initialPrefetchStarted.current = true;
+    void loadMore();
+  }, [hasMore, loadMore, loading, loadingMore, products.length]);
 
   const filteredAndSortedProducts = useMemo(() => {
     let result = [...products];
