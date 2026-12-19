@@ -294,6 +294,28 @@ async function syncProducts(supabase: ReturnType<typeof db>, catalog: CatalogPro
   return { added, updated, hidden };
 }
 
+async function refreshProviderStock(supabase: ReturnType<typeof db>, catalog: CatalogProduct[]) {
+  const stockRows = catalog.map((item) => ({
+    source_url: item.source_url,
+    stock: item.stock,
+  }));
+  const { data, error } = await supabase.rpc("update_fazercards_provider_stock", {
+    stock_rows: stockRows,
+  });
+  if (error) throw error;
+
+  await refreshCategoryCounts(supabase, catalog.map((item) => {
+    const classification = classifyFazerProduct(item.kind, item.title);
+    return { parent: classification.parent_category, subcategory: classification.subcategory };
+  }));
+
+  return {
+    added: 0,
+    updated: Number(data || 0),
+    hidden: catalog.filter((item) => item.stock === 0).length,
+  };
+}
+
 async function readState(supabase: ReturnType<typeof db>, family: Family) {
   const { data, error } = await supabase.from("provider_sync_state").select("cursor,completed_at,cursor_history").eq("provider", PROVIDER).eq("family", family).maybeSingle();
   if (error) throw error;
@@ -325,6 +347,7 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const requestedFamily = url.searchParams.get("family");
+  const stockOnly = ["1", "true", "yes"].includes(String(url.searchParams.get("stock") || "").toLowerCase());
   const families: Family[] = requestedFamily === "all" || !requestedFamily
     ? FAMILIES
     : FAMILIES.includes(requestedFamily as Family)
@@ -343,7 +366,9 @@ export async function GET(req: Request) {
       currentCursor = state.cursor;
       cursorHistory = state.cursorHistory;
       const batch = await loadFamilyBatch(family, state.cursor, batchSize);
-      const sync = await syncProducts(supabase, batch.products as CatalogProduct[]);
+      const sync = stockOnly
+        ? await refreshProviderStock(supabase, batch.products as CatalogProduct[])
+        : await syncProducts(supabase, batch.products as CatalogProduct[]);
       const history = Array.from(new Set([...cursorHistory, ...(currentCursor ? [currentCursor] : [])])).slice(-1000);
       const repeatedCursor = Boolean(batch.nextCursor && history.includes(batch.nextCursor));
       const nextCursor = repeatedCursor ? null : batch.nextCursor;
@@ -354,6 +379,7 @@ export async function GET(req: Request) {
         processed_categories: family === "manual" ? null : batchSize,
         catalog_count: batch.products.length,
         provider_total: batch.total,
+        mode: stockOnly ? "stock" : "catalog",
         next_cursor: nextCursor,
         repeated_cursor: repeatedCursor,
         complete: !nextCursor,
