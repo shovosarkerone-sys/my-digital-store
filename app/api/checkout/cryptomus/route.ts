@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { encodeFazerFields, parseFazerSource } from "@/lib/fazercards-source";
+import { getFazerBalance } from "@/lib/fazercards";
 
 export async function POST(req: Request) {
   try {
@@ -45,6 +46,21 @@ export async function POST(req: Request) {
     const fazerMeta = parseFazerSource(product.source_url);
     if (fazerMeta && process.env.FAZERCARDS_ORDERING_ENABLED !== "true") {
       return NextResponse.json({ error: "This provider catalog is being prepared. Ordering will open after provider balance setup." }, { status: 503 });
+    }
+    if (fazerMeta) {
+      try {
+        // Product prices include our markup, so requiring the retail price as
+        // the available wallet balance is a conservative pre-payment guard.
+        // It prevents taking a buyer's payment while the provider wallet is
+        // empty or too low to place the wholesale order.
+        const providerBalance = await getFazerBalance();
+        if (providerBalance < Number(product.price)) {
+          return NextResponse.json({ error: "Provider balance is temporarily insufficient for this product. Please try again later." }, { status: 503 });
+        }
+      } catch (balanceError) {
+        console.error("FazerCards balance check failed:", balanceError);
+        return NextResponse.json({ error: "Provider availability could not be verified. Please try again later." }, { status: 503 });
+      }
     }
     const submittedFields = buyerFields && typeof buyerFields === "object" && !Array.isArray(buyerFields)
       ? Object.fromEntries(Object.entries(buyerFields).map(([key, value]) => [key, String(value ?? "").trim().slice(0, 300)]))

@@ -100,6 +100,15 @@ export async function placeFazerOrder(sourceUrl: string, fields: Record<string, 
   });
 }
 
+/** Read the reseller wallet before accepting a customer payment. */
+export async function getFazerBalance() {
+  const result = await fazerApi<any>("/balance");
+  const raw = result?.balance ?? result?.wallet_balance ?? result?.amount ?? result;
+  const balance = Number(raw);
+  if (!Number.isFinite(balance)) throw new Error("FazerCards returned an invalid wallet balance.");
+  return balance;
+}
+
 export function extractFazerOrderId(result: any): string | null {
   const root = result?.data ?? result;
   const order = root?.order || root;
