@@ -94,13 +94,13 @@ export default function CategoryProductsPage() {
         </section>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((item) => <div key={item} className="h-80 animate-pulse rounded-[1.35rem] bg-slate-200 dark:bg-slate-900" />)}</div>
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{[1, 2, 3, 4, 5, 6].map((item) => <div key={item} className="h-72 animate-pulse rounded-2xl bg-slate-200 sm:h-80 sm:rounded-[1.35rem] dark:bg-slate-900" />)}</div>
         ) : products.length === 0 ? (
           <div className="rounded-3xl border border-slate-200 bg-white p-16 text-center text-sm text-slate-500 shadow-sm dark:border-slate-800 dark:bg-slate-900">No products found under “{categoryName}”.</div>
         ) : (
           <section className="space-y-5">
             <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Explore products</h2><p className="mt-1 text-xs text-slate-500">Automatic loading is enabled.</p></div><select value={sortOption} onChange={(event) => setSortOption(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="latest">Latest Added</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option></select></div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{sortedProducts.map((product) => <ProductCard key={product.id} product={product} />)}</div>
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{sortedProducts.map((product) => <ProductCard key={product.id} product={product} />)}</div>
             <InfiniteLoader loading={loadingMore} hasMore={hasMore} onLoadMore={loadMore} />
           </section>
         )}

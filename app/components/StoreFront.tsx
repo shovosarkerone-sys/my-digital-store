@@ -249,7 +249,7 @@ export default function StoreFront({
         </nav>
       </aside>
 
-      <main className="p-4 sm:p-6 md:p-10 max-w-5xl mx-auto w-full space-y-10">
+      <main className="p-4 sm:p-6 md:p-10 max-w-7xl mx-auto w-full space-y-10">
         <div className="flex flex-col items-center justify-center text-center space-y-4 pt-2">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-semibold">🛡️ 36-Hour Buyer Protection Guarantee</div>
           <div className="space-y-2 max-w-2xl"><h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight"><span className="text-slate-900 dark:text-white">Premium Digital </span><span className="bg-gradient-to-r from-sky-500 via-sky-400 to-blue-600 dark:from-sky-400 dark:via-sky-300 dark:to-blue-500 bg-clip-text text-transparent">Marketplace</span></h1><p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl mx-auto">Explore game keys, digital vouchers, and activation licenses with verified crypto checkout.</p></div>
@@ -304,7 +304,7 @@ export default function StoreFront({
           {filteredProducts.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-500 dark:text-slate-400 text-sm shadow-sm">No products found matching your criteria.</div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {filteredProducts.map((product) => <ProductCard key={product.id} product={product} />)}
             </div>
           )}

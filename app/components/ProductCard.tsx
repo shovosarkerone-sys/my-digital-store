@@ -41,10 +41,10 @@ export default function ProductCard({ product }: { product: CatalogProduct }) {
   return (
     <Link
       href={`/product/${product.id}`}
-      className="group flex min-w-0 flex-col overflow-hidden rounded-[1.35rem] border border-slate-200/80 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-500/10 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-sky-500/50"
+      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-500/10 sm:rounded-[1.35rem] dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-sky-500/50"
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-slate-100 via-white to-sky-50 dark:from-slate-800 dark:via-slate-900 dark:to-slate-800">
-        <span className="absolute inset-0 flex items-center justify-center text-4xl text-slate-300 dark:text-slate-700">🎮</span>
+      <div className="relative aspect-square overflow-hidden bg-gradient-to-br from-slate-100 via-white to-sky-50 sm:aspect-[4/3] dark:from-slate-800 dark:via-slate-900 dark:to-slate-800">
+        <span className="absolute inset-0 flex items-center justify-center text-3xl text-slate-300 sm:text-4xl dark:text-slate-700">🎮</span>
         {imageSrc && (
           <img
             src={imageSrc}
@@ -55,49 +55,49 @@ export default function ProductCard({ product }: { product: CatalogProduct }) {
             onError={(event) => { event.currentTarget.style.display = "none"; }}
           />
         )}
-        <div className="absolute left-3 top-3 z-[2] flex items-center gap-1.5 rounded-full border border-white/30 bg-slate-950/70 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-white backdrop-blur-md">
+        <div className="absolute left-2 top-2 z-[2] flex items-center gap-1 rounded-full border border-white/30 bg-slate-950/70 px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-white backdrop-blur-md sm:left-3 sm:top-3 sm:gap-1.5 sm:px-2.5 sm:text-[9px]">
           {product.delivery_type === "manual" ? "Manual" : "Instant"}
         </div>
         {hasDiscount && (
-          <span className="absolute right-3 top-3 z-[2] rounded-full bg-rose-500 px-2.5 py-1 text-[9px] font-black text-white shadow-lg">
+          <span className="absolute right-2 top-2 z-[2] rounded-full bg-rose-500 px-2 py-1 text-[8px] font-black text-white shadow-lg sm:right-3 sm:top-3 sm:px-2.5 sm:text-[9px]">
             -{discountPercent}%
           </span>
         )}
-        <div className="absolute bottom-3 left-3 z-[2] flex items-center gap-2 text-[10px] font-semibold text-white drop-shadow-md">
+        <div className="absolute bottom-2 left-2 z-[2] flex items-center gap-1 text-[9px] font-semibold text-white drop-shadow-md sm:bottom-3 sm:left-3 sm:gap-2 sm:text-[10px]">
           <span>👁️ {product.views || 0}</span>
           <span>•</span>
           <span>{product.sold_count || 0} sold</span>
         </div>
       </div>
 
-      <div className="flex min-h-[10.5rem] flex-1 flex-col p-3.5 sm:p-4">
-        <span className="mb-1.5 line-clamp-1 text-[9px] font-black uppercase tracking-[0.14em] text-sky-600 dark:text-sky-400">
+      <div className="flex min-h-[9.5rem] flex-1 flex-col p-2.5 sm:min-h-[10.5rem] sm:p-4">
+        <span className="mb-1 line-clamp-1 text-[8px] font-black uppercase tracking-[0.1em] text-sky-600 sm:mb-1.5 sm:text-[9px] sm:tracking-[0.14em] dark:text-sky-400">
           {product.category}
         </span>
-        <h3 className="line-clamp-2 min-h-[2.6rem] text-sm font-extrabold leading-snug text-slate-900 transition group-hover:text-sky-600 dark:text-white dark:group-hover:text-sky-300">
+        <h3 className="line-clamp-2 min-h-[2.45rem] text-[11px] font-extrabold leading-snug text-slate-900 transition group-hover:text-sky-600 sm:min-h-[2.6rem] sm:text-sm dark:text-white dark:group-hover:text-sky-300">
           {product.title}
         </h3>
 
-        <div className="mt-3 flex flex-wrap gap-1.5 text-[9px] font-bold">
-          <span className="rounded-md border border-sky-500/20 bg-sky-500/10 px-2 py-1 text-sky-600 dark:text-sky-400">
+        <div className="mt-2 flex flex-wrap gap-1 text-[8px] font-bold sm:mt-3 sm:gap-1.5 sm:text-[9px]">
+          <span className="rounded-md border border-sky-500/20 bg-sky-500/10 px-1.5 py-1 text-sky-600 sm:px-2 dark:text-sky-400">
             {isOfficial ? "✓ Official" : `🏪 ${product.seller_name || "Seller"}`}
           </span>
           {product.delivery_type !== "manual" && (
-            <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-emerald-600 dark:text-emerald-400">
+            <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-1 text-emerald-600 sm:px-2 dark:text-emerald-400">
               Stock {stock}
             </span>
           )}
         </div>
 
-        <div className="mt-auto flex items-end justify-between gap-2 pt-4">
+        <div className="mt-auto flex items-end justify-between gap-1 pt-3 sm:gap-2 sm:pt-4">
           <div>
-            <span className="mb-0.5 block text-[9px] font-semibold uppercase tracking-wider text-slate-400">Price</span>
+            <span className="mb-0.5 block text-[8px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[9px]">Price</span>
             {hasDiscount && <span className="mr-1.5 text-[10px] text-slate-400 line-through">${product.price}</span>}
-            <span className={`text-lg font-black ${hasDiscount ? "text-emerald-500" : "text-sky-600 dark:text-sky-400"}`}>
+            <span className={`text-base font-black sm:text-lg ${hasDiscount ? "text-emerald-500" : "text-sky-600 dark:text-sky-400"}`}>
               ${hasDiscount ? product.discount_price : product.price}
             </span>
           </div>
-          <span className="rounded-xl bg-sky-500 px-3 py-2 text-[10px] font-black text-white shadow-lg shadow-sky-500/20 transition group-hover:bg-sky-600">
+          <span className="rounded-lg bg-sky-500 px-2 py-1.5 text-[9px] font-black text-white shadow-lg shadow-sky-500/20 transition group-hover:bg-sky-600 sm:rounded-xl sm:px-3 sm:py-2 sm:text-[10px]">
             View →
           </span>
         </div>

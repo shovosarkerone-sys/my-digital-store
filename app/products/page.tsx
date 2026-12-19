@@ -190,7 +190,7 @@ export default function AllProductsPage() {
         </section>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {[1, 2, 3, 4, 5, 6].map((item) => <div key={item} className="h-80 animate-pulse rounded-[1.35rem] bg-slate-200 dark:bg-slate-900" />)}
           </div>
         ) : filteredAndSortedProducts.length === 0 ? (
@@ -208,7 +208,7 @@ export default function AllProductsPage() {
               </div>
               <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[10px] font-black text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300">{filteredAndSortedProducts.length} loaded</span>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {filteredAndSortedProducts.map((product) => <ProductCard key={product.id} product={product} />)}
             </div>
           </section>
