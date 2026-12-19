@@ -7,6 +7,7 @@ import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { CATALOG_PRODUCT_COLUMNS } from "@/lib/catalog-products";
+import { restoreScrollPosition } from "@/lib/scroll-restoration";
 import ProductCard, { type CatalogProduct } from "@/app/components/ProductCard";
 import InfiniteLoader from "@/app/components/InfiniteLoader";
 
@@ -42,6 +43,11 @@ export default function CategoryProductsPage() {
   const loadedCatalogKey = useRef("");
   const initialPrefetchKey = useRef("");
   const catalogKey = `${categoryName}::${subcategoryName}`;
+
+  useEffect(() => {
+    if (!loading) return restoreScrollPosition();
+    return undefined;
+  }, [catalogKey, loading]);
 
   useEffect(() => {
     supabase
@@ -141,7 +147,7 @@ export default function CategoryProductsPage() {
         ) : (
           <section className="space-y-5">
             <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Explore products</h2><p className="mt-1 text-xs text-slate-500">Automatic loading is enabled.</p></div><select value={sortOption} onChange={(event) => setSortOption(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="latest">Latest Added</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option></select></div>
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{sortedProducts.map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}</div>
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{sortedProducts.map((product, index) => <ProductCard key={product.id} product={product} categories={categories} priority={index < 4} />)}</div>
             <InfiniteLoader loading={loadingMore} hasMore={hasMore} onLoadMore={loadMore} />
           </section>
         )}

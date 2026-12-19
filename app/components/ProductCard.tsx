@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
-import { getEffectiveCatalogImageUrl, type CategoryImageEntry } from "@/lib/catalog-image";
+import { getCategoryImageUrl, getEffectiveCatalogImageUrl, type CategoryImageEntry } from "@/lib/catalog-image";
 import { getProductStock } from "@/lib/product-stock";
+import { rememberScrollPosition } from "@/lib/scroll-restoration";
 
 export interface CatalogProduct {
   id: number;
@@ -35,7 +37,17 @@ export default function ProductCard({
   categories?: CategoryImageEntry[];
   priority?: boolean;
 }) {
-  const imageSrc = getCatalogImageUrl(getEffectiveCatalogImageUrl(product, categories));
+  const categoryImageSrc = getCatalogImageUrl(getCategoryImageUrl(product, categories));
+  const originalImageSrc = getCatalogImageUrl(product.image_url);
+  const preferredImageSrc = getCatalogImageUrl(getEffectiveCatalogImageUrl(product, categories));
+  const [currentImageSrc, setCurrentImageSrc] = useState(preferredImageSrc);
+  const [imageStatus, setImageStatus] = useState<"loading" | "loaded" | "error">(preferredImageSrc ? "loading" : "error");
+
+  useEffect(() => {
+    setCurrentImageSrc(preferredImageSrc);
+    setImageStatus(preferredImageSrc ? "loading" : "error");
+  }, [preferredImageSrc]);
+
   const hasDiscount = Boolean(
     product.discount_price &&
       product.discount_price < product.price &&
@@ -50,21 +62,37 @@ export default function ProductCard({
   return (
     <Link
       href={`/product/${product.id}`}
+      onClick={rememberScrollPosition}
       className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-500/10 sm:rounded-[1.35rem] dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-sky-500/50"
       style={{ contentVisibility: "auto", containIntrinsicSize: "320px" }}
     >
       <div className="relative aspect-square overflow-hidden bg-gradient-to-br from-slate-100 via-white to-sky-50 sm:aspect-[4/3] dark:from-slate-800 dark:via-slate-900 dark:to-slate-800">
-        <span className="absolute inset-0 flex items-center justify-center text-3xl text-slate-300 sm:text-4xl dark:text-slate-700">🎮</span>
-        {imageSrc && (
+        {imageStatus === "loading" && (
+          <span className="absolute inset-0 flex items-center justify-center text-slate-400 dark:text-slate-600" aria-label="Loading image">
+            <span className="h-7 w-7 animate-spin rounded-full border-2 border-slate-300 border-t-sky-500 dark:border-slate-700 dark:border-t-sky-400" />
+          </span>
+        )}
+        {imageStatus === "error" && (
+          <span className="absolute inset-0 flex items-center justify-center text-3xl text-slate-300 sm:text-4xl dark:text-slate-700" aria-hidden="true">🎮</span>
+        )}
+        {currentImageSrc && imageStatus !== "error" && (
           <img
-            src={imageSrc}
+            src={currentImageSrc}
             alt={product.title}
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : "auto"}
             decoding="async"
             referrerPolicy="no-referrer"
             className="relative z-[1] h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            onError={(event) => { event.currentTarget.style.display = "none"; }}
+            onLoad={() => setImageStatus("loaded")}
+            onError={() => {
+              if (categoryImageSrc && originalImageSrc && currentImageSrc === categoryImageSrc && originalImageSrc !== categoryImageSrc) {
+                setCurrentImageSrc(originalImageSrc);
+                setImageStatus("loading");
+              } else {
+                setImageStatus("error");
+              }
+            }}
           />
         )}
         <div className="absolute left-2 top-2 z-[2] flex items-center gap-1 rounded-full border border-white/30 bg-slate-950/70 px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-white backdrop-blur-md sm:left-3 sm:top-3 sm:gap-1.5 sm:px-2.5 sm:text-[9px]">

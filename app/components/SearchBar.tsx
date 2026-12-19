@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
+import { rememberScrollPosition } from "@/lib/scroll-restoration";
 
 interface Product {
   id: number | string;
@@ -173,7 +174,10 @@ export default function SearchBar() {
                 <Link
                   key={item.id}
                   href={`/product/${item.id}`}
-                  onClick={() => setIsOpen(false)}
+                  onClick={() => {
+                    rememberScrollPosition();
+                    setIsOpen(false);
+                  }}
                   className="flex items-center gap-3 p-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition group"
                 >
                   {getCatalogImageUrl(item.image_url) ? (

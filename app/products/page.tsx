@@ -6,6 +6,7 @@ import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { CATALOG_PRODUCT_COLUMNS } from "@/lib/catalog-products";
+import { restoreScrollPosition } from "@/lib/scroll-restoration";
 import ProductCard, { type CatalogProduct } from "@/app/components/ProductCard";
 import InfiniteLoader from "@/app/components/InfiniteLoader";
 
@@ -42,6 +43,11 @@ export default function AllProductsPage() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedDelivery, setSelectedDelivery] = useState<DeliveryFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
+
+  useEffect(() => {
+    if (!loading) return restoreScrollPosition();
+    return undefined;
+  }, [loading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -230,7 +236,7 @@ export default function AllProductsPage() {
               <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[10px] font-black text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300">Automatic loading</span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {filteredAndSortedProducts.map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}
+              {filteredAndSortedProducts.map((product, index) => <ProductCard key={product.id} product={product} categories={categories} priority={index < 4} />)}
             </div>
           </section>
         )}

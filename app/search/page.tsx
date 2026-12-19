@@ -8,6 +8,7 @@ import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
 import { getProductStock } from "@/lib/product-stock";
+import { rememberScrollPosition, restoreScrollPosition } from "@/lib/scroll-restoration";
 import Image from "next/image";
 
 interface Product {
@@ -82,7 +83,7 @@ function SearchResults() {
         if (error) throw error;
 
         if (data) {
-          const matchedResults = data.filter((item) => isFazerProductVisible(item.source_url, item.voucher_codes, item.provider_stock)).filter((item) => {
+          const matchedResults = data.filter((item) => isFazerProductVisible(item.source_url, item.voucher_codes)).filter((item) => {
             const targetText = `${item.title} ${item.category}`.toLowerCase();
             return words.every((word) => targetText.includes(word));
           });
@@ -97,6 +98,11 @@ function SearchResults() {
 
     fetchSearchResults();
   }, [query]);
+
+  useEffect(() => {
+    if (!loading) return restoreScrollPosition();
+    return undefined;
+  }, [loading, query]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 md:p-10 transition-colors duration-200">
@@ -184,6 +190,7 @@ function SearchResults() {
                 <Link
                   key={product.id}
                   href={`/product/${product.id}`}
+                  onClick={rememberScrollPosition}
                   className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 rounded-2xl p-3 sm:p-4 flex items-center justify-between gap-3 sm:gap-4 group transition duration-200 shadow-sm dark:shadow-lg hover:shadow-sky-500/5 cursor-pointer"
                 >
                   <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">

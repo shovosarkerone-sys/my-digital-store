@@ -216,7 +216,7 @@ export default function ProductDetailPage() {
             </div>
             <span className="font-black text-base tracking-tight text-slate-900 dark:text-white">Inskeys</span>
           </Link>
-          <Link href="/" className="text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-xl transition">← Back to Products</Link>
+          <Link href="/" onClick={(event) => { if (window.history.length > 1) { event.preventDefault(); router.back(); } }} className="text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-xl transition">← Back to Products</Link>
         </div>
         <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-8 shadow-sm dark:shadow-2xl relative overflow-hidden transition-colors duration-200">
           <div className="absolute top-0 right-0 w-80 h-80 bg-sky-500/5 rounded-full blur-3xl pointer-events-none"></div>
