@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
+import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
 
 interface SellerInfo {
   id: string;
@@ -21,6 +22,8 @@ interface Product {
   id: number;
   title: string;
   category: string;
+  parent_category?: string | null;
+  subcategory?: string | null;
   price: number;
   discount_price?: number | null;
   discount_until?: string | null;
@@ -59,6 +62,13 @@ export default function SellerPublicProfile() {
 
   const [seller, setSeller] = useState<SellerInfo | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Array<{
+    id: number;
+    name: string;
+    image_url?: string | null;
+    parent_category?: string | null;
+    subcategory?: string | null;
+  }>>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"products" | "feedbacks" | "about">("products");
   const [searchQuery, setSearchQuery] = useState("");
@@ -102,6 +112,11 @@ export default function SellerPublicProfile() {
         if (productData) {
           setProducts(productData);
         }
+
+        const { data: categoryData } = await supabase
+          .from("categories")
+          .select("id, name, image_url, parent_category, subcategory");
+        setCategories(categoryData || []);
       } catch (err) {
         console.error("Error loading seller:", err);
       } finally {
@@ -379,6 +394,7 @@ export default function SellerPublicProfile() {
             ) : (
               <div className="space-y-3">
                 {filteredProducts.map((product) => {
+                  const imageSrc = getEffectiveCatalogImageUrl(product, categories);
                   const stock = product.voucher_codes
                     ? product.voucher_codes.split("\n").filter((c) => c.trim()).length
                     : 0;
@@ -401,9 +417,9 @@ export default function SellerPublicProfile() {
                     >
                       <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
                         <div className="w-14 h-14 sm:w-16 sm:h-16 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden shrink-0 relative flex items-center justify-center border border-slate-200 dark:border-slate-700/60">
-                          {product.image_url ? (
+                          {imageSrc ? (
                             <img
-                              src={product.image_url}
+                              src={imageSrc}
                               alt={product.title}
                               className="w-full h-full object-cover group-hover:scale-105 transition"
                             />

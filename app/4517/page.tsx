@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -9,6 +10,8 @@ interface Product {
   id: number;
   title: string;
   category: string;
+  parent_category?: string | null;
+  subcategory?: string | null;
   price: number;
   discount_price?: number | null;
   discount_until?: string | null;
@@ -23,6 +26,9 @@ interface Category {
   id: number;
   name: string;
   image_url?: string | null;
+  parent_category?: string | null;
+  subcategory?: string | null;
+  product_count?: number | null;
 }
 
 interface Seller {
@@ -286,13 +292,21 @@ export default function SecretAdminPortal() {
     if (file) { setCategoryImageFile(file); setCategoryImagePreview(URL.createObjectURL(file)); }
   };
 
-  const uploadImageToStorage = async (file: File, folder: string) => {
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${folder}/${Date.now()}.${fileExt}`;
-    const { error } = await supabase.storage.from("product-images").upload(fileName, file, { cacheControl: "3600", upsert: false });
+  const uploadImageToStorage = async (file: File, folder: string, stableKey?: string) => {
+    // A new versioned object avoids stale CDN responses and does not require
+    // Storage UPDATE permissions. Only the latest URL remains referenced by
+    // the category, so products never receive individual image copies.
+    const fileName = `${folder}/${stableKey ? `${stableKey}-` : ""}${Date.now()}`;
+    const { error } = await supabase.storage.from("product-images").upload(fileName, file, {
+      cacheControl: "0",
+      contentType: file.type || "image/webp",
+      upsert: false,
+    });
     if (error) throw error;
     const { data } = supabase.storage.from("product-images").getPublicUrl(fileName);
-    return data.publicUrl;
+    // Keep one storage object per category while changing the URL version so
+    // browsers and the CDN show a replacement image immediately.
+    return `${data.publicUrl}?v=${Date.now()}`;
   };
 
   const handleCategorySubmit = async (e: React.FormEvent) => {
@@ -300,22 +314,30 @@ export default function SecretAdminPortal() {
     if (!categoryName.trim()) return;
     setSubmitting(true); setMessage("");
     try {
-      let finalCatImageUrl = existingCategoryImageUrl;
-      if (categoryImageFile) { finalCatImageUrl = await uploadImageToStorage(categoryImageFile, "categories"); }
-      const payload = { name: categoryName.trim(), image_url: finalCatImageUrl };
       if (editingCategoryId) {
+        let finalCatImageUrl = existingCategoryImageUrl;
+        if (categoryImageFile) {
+          finalCatImageUrl = await uploadImageToStorage(categoryImageFile, "categories", String(editingCategoryId));
+        }
+        const payload = { name: categoryName.trim(), image_url: finalCatImageUrl };
         const { error } = await supabase.from("categories").update(payload).eq("id", editingCategoryId);
         if (error) throw error;
-        if (finalCatImageUrl) {
-          await supabase.from("products").update({ image_url: finalCatImageUrl }).ilike("category", categoryName.trim());
-        }
-        setMessage("Category updated & synced to related products successfully.");
+        setMessage("Category image updated. Every product in this category now uses it automatically.");
       } else {
-        const { error } = await supabase.from("categories").insert([payload]);
+        const { data: newCategory, error } = await supabase
+          .from("categories")
+          .insert([{ name: categoryName.trim(), image_url: null }])
+          .select("id")
+          .single();
         if (error) throw error;
+        if (categoryImageFile && newCategory?.id) {
+          const finalCatImageUrl = await uploadImageToStorage(categoryImageFile, "categories", String(newCategory.id));
+          const { error: imageError } = await supabase.from("categories").update({ image_url: finalCatImageUrl }).eq("id", newCategory.id);
+          if (imageError) throw imageError;
+        }
         setMessage("Category created successfully.");
       }
-      resetCategoryForm(); await fetchCategories(); await fetchProducts();
+      resetCategoryForm(); await fetchCategories();
     } catch (err: any) { setMessage(`Error: ${err.message}`); } finally { setSubmitting(false); }
   };
 
@@ -472,11 +494,12 @@ export default function SecretAdminPortal() {
                 const stock = p.voucher_codes ? p.voucher_codes.split("\n").filter((c) => c.trim()).length : 0;
                 const hasDiscount = p.discount_price && p.discount_price < p.price;
                 const discountPercent = hasDiscount && p.price > 0 ? Math.round(((p.price - p.discount_price!) / p.price) * 100) : null;
+                const imageSrc = getEffectiveCatalogImageUrl(p, categories);
                 return (
                   <div key={p.id} className="p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex items-center justify-between gap-3 shadow-sm">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-14 h-14 bg-slate-100 dark:bg-slate-800 rounded-lg overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 flex items-center justify-center relative">
-                        {p.image_url ? <img src={p.image_url} alt={p.title} className="w-full h-full object-cover" /> : <span className="text-[10px] text-slate-400 dark:text-slate-500">🎮</span>}
+                        {imageSrc ? <img src={imageSrc} alt={p.title} className="w-full h-full object-cover" /> : <span className="text-[10px] text-slate-400 dark:text-slate-500">🎮</span>}
                         {hasDiscount && <span className="absolute top-1 left-1 bg-rose-500 text-white text-[9px] font-bold px-1 rounded">{discountPercent}% OFF</span>}
                       </div>
                       <div className="min-w-0">
@@ -586,7 +609,12 @@ export default function SecretAdminPortal() {
         <div className="space-y-6">
           <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold uppercase tracking-wider">{editingCategoryId ? "Edit Category" : "Add New Category"}</h2>
+              <div>
+                <h2 className="text-sm font-bold uppercase tracking-wider">{editingCategoryId ? "Change Category Product Image" : "Add New Category"}</h2>
+                <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  One image can represent an entire category. Products will use this image automatically without duplicating the image on every product record.
+                </p>
+              </div>
               {editingCategoryId && <button onClick={resetCategoryForm} className="text-xs text-slate-500 bg-slate-100 rounded-lg px-2.5 py-1">Cancel</button>}
             </div>
             <form onSubmit={handleCategorySubmit} className="space-y-4">
@@ -597,7 +625,8 @@ export default function SecretAdminPortal() {
                 </div>
                 <div className="flex-1 space-y-1">
                   <input type="file" id="admin-cat-img" accept="image/*" onChange={handleCategoryImageChange} className="hidden" />
-                  <label htmlFor="admin-cat-img" className="inline-block px-3 py-1.5 bg-slate-100 text-xs font-semibold rounded-lg cursor-pointer border border-slate-300">Upload Image</label>
+                  <label htmlFor="admin-cat-img" className="inline-block px-3 py-1.5 bg-slate-100 text-xs font-semibold rounded-lg cursor-pointer border border-slate-300">{editingCategoryId ? "Replace Category Image" : "Upload Category Image"}</label>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">Recommended: square JPG, PNG, or WebP.</p>
                 </div>
               </div>
               <button type="submit" disabled={submitting} className="px-5 py-2.5 bg-sky-500 text-white font-bold text-xs rounded-xl">{submitting ? "Processing..." : "Save Category"}</button>
@@ -610,7 +639,7 @@ export default function SecretAdminPortal() {
                   <div className="w-12 h-12 bg-slate-100 rounded-lg overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center">
                     {cat.image_url ? <img src={cat.image_url} alt={cat.name} className="w-full h-full object-cover" /> : <span className="text-xs">🎮</span>}
                   </div>
-                  <div className="min-w-0"><h4 className="text-xs font-bold truncate">{cat.name}</h4></div>
+                  <div className="min-w-0"><h4 className="text-xs font-bold truncate">{cat.name}</h4><p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{cat.product_count || 0} products • one shared image</p></div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button onClick={() => startEditCategory(cat)} className="text-xs text-sky-600 bg-sky-500/10 px-2.5 py-1 rounded-lg">Edit</button>

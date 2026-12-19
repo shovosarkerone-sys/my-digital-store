@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { parseFazerSource, type FazerField } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
+import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -24,6 +25,13 @@ export default function ProductDetailPage() {
   const [binanceSubmitted, setBinanceSubmitted] = useState(false);
   const [submittedOrderId, setSubmittedOrderId] = useState("");
   const [buyerFields, setBuyerFields] = useState<Record<string, string>>({});
+  const [categories, setCategories] = useState<Array<{
+    id: number;
+    name: string;
+    image_url?: string | null;
+    parent_category?: string | null;
+    subcategory?: string | null;
+  }>>([]);
 
   useEffect(() => {
     async function loadProductAndSeller() {
@@ -47,6 +55,10 @@ export default function ProductDetailPage() {
           return;
         }
         setProduct(data);
+        const { data: categoryData } = await supabase
+          .from("categories")
+          .select("id, name, image_url, parent_category, subcategory");
+        setCategories(categoryData || []);
         const providerMeta = parseFazerSource(data.source_url);
         setBuyerFields(Object.fromEntries((providerMeta?.fields || []).map((field) => [field.key, ""])));
         await supabase.from("products").update({ views: (data.views || 0) + 1 }).eq("id", data.id);
@@ -108,7 +120,7 @@ export default function ProductDetailPage() {
   const discountPercent = hasDiscount && product.price > 0 ? (((product.price - product.discount_price) / product.price) * 100).toFixed(2) : null;
   const whatsappMessage = encodeURIComponent(`Hello Inskeys, I would like to purchase: "${product.title}" (Price: $${finalPrice} USD). Is it available?`);
   const whatsappUrl = `https://wa.me/8801797362397?text=${whatsappMessage}`;
-  const imageSrc = getCatalogImageUrl(product.image_url);
+  const imageSrc = getCatalogImageUrl(getEffectiveCatalogImageUrl(product, categories));
 
   const validateFazerFields = () => {
     if (!fazerMeta) return true;

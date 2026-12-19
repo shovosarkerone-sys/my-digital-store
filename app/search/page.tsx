@@ -6,12 +6,15 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
+import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
 import Image from "next/image";
 
 interface Product {
   id: number;
   title: string;
   category: string;
+  parent_category?: string | null;
+  subcategory?: string | null;
   price: number;
   discount_price?: number | null;
   discount_until?: string | null;
@@ -25,13 +28,29 @@ interface Product {
   sold_count?: number;
 }
 
+interface CategoryImageEntry {
+  id: number;
+  name: string;
+  image_url?: string | null;
+  parent_category?: string | null;
+  subcategory?: string | null;
+}
+
 function SearchResults() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const query = searchParams.get("q") || "";
 
   const [results, setResults] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<CategoryImageEntry[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    supabase
+      .from("categories")
+      .select("id, name, image_url, parent_category, subcategory")
+      .then(({ data }) => setCategories(data || []));
+  }, []);
 
   useEffect(() => {
     async function fetchSearchResults() {
@@ -152,6 +171,7 @@ function SearchResults() {
             {results.map((product) => {
               const stock = getStockCount(product.voucher_codes);
               const isOfficial = !product.seller_id || product.seller_name === "Official Store";
+              const imageSrc = getCatalogImageUrl(getEffectiveCatalogImageUrl(product, categories));
 
               const hasDiscount = Boolean(
                 product.discount_price &&
@@ -172,9 +192,9 @@ function SearchResults() {
                 >
                   <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
                     <div className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden relative flex items-center justify-center border border-slate-200 dark:border-slate-700/60 shrink-0">
-                      {getCatalogImageUrl(product.image_url) ? (
+                      {imageSrc ? (
                         <img
-                          src={getCatalogImageUrl(product.image_url)!}
+                          src={imageSrc}
                           alt={product.title}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover group-hover:scale-105 transition duration-300"

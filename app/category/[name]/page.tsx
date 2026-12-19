@@ -13,6 +13,14 @@ interface Product extends CatalogProduct {
   description?: string;
 }
 
+interface CategoryImageEntry {
+  id: number;
+  name: string;
+  image_url?: string | null;
+  parent_category?: string | null;
+  subcategory?: string | null;
+}
+
 const PAGE_SIZE = 30;
 
 export default function CategoryProductsPage() {
@@ -23,11 +31,19 @@ export default function CategoryProductsPage() {
     return new URLSearchParams(window.location.search).get("subcategory") || "";
   });
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<CategoryImageEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [sortOption, setSortOption] = useState("latest");
+
+  useEffect(() => {
+    supabase
+      .from("categories")
+      .select("id, name, image_url, parent_category, subcategory")
+      .then(({ data }) => setCategories(data || []));
+  }, []);
 
   useEffect(() => {
     setSubcategoryName(new URLSearchParams(window.location.search).get("subcategory") || "");
@@ -102,7 +118,7 @@ export default function CategoryProductsPage() {
         ) : (
           <section className="space-y-5">
             <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Explore products</h2><p className="mt-1 text-xs text-slate-500">Automatic loading is enabled.</p></div><select value={sortOption} onChange={(event) => setSortOption(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="latest">Latest Added</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option></select></div>
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{sortedProducts.map((product) => <ProductCard key={product.id} product={product} />)}</div>
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{sortedProducts.map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}</div>
             <InfiniteLoader loading={loadingMore} hasMore={hasMore} onLoadMore={loadMore} />
           </section>
         )}

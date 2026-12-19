@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
+import { getEffectiveCatalogImageUrl, type CategoryImageEntry } from "@/lib/catalog-image";
 
 export interface CatalogProduct {
   id: number;
@@ -27,8 +28,14 @@ function getStockCount(value?: string | null) {
   return value.split("\n").map((item) => item.trim()).filter(Boolean).length;
 }
 
-export default function ProductCard({ product }: { product: CatalogProduct }) {
-  const imageSrc = getCatalogImageUrl(product.image_url);
+export default function ProductCard({
+  product,
+  categories = [],
+}: {
+  product: CatalogProduct;
+  categories?: CategoryImageEntry[];
+}) {
+  const imageSrc = getCatalogImageUrl(getEffectiveCatalogImageUrl(product, categories));
   const hasDiscount = Boolean(
     product.discount_price &&
       product.discount_price < product.price &&

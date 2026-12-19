@@ -6,6 +6,7 @@ import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
+import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
 import { useTheme } from "next-themes";
 import ProductCard, { type CatalogProduct } from "./ProductCard";
 import InfiniteLoader from "./InfiniteLoader";
@@ -295,7 +296,7 @@ export default function StoreFront({
                       const hasDiscount = Boolean(item.discount_price && item.discount_price < item.price && (!item.discount_until || new Date(item.discount_until) > new Date()));
                       return (
                         <Link key={item.id} href={`/product/${item.id}`} className="flex items-center gap-3 p-3 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition group">
-                          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center relative">{getCatalogImageUrl(item.image_url) ? <img src={getCatalogImageUrl(item.image_url)!} alt={item.title} referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition duration-200" /> : <span className="text-xs text-slate-400 dark:text-slate-600">🎮</span>}</div>
+                          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center relative">{getCatalogImageUrl(getEffectiveCatalogImageUrl(item, categories)) ? <img src={getCatalogImageUrl(getEffectiveCatalogImageUrl(item, categories))!} alt={item.title} referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition duration-200" /> : <span className="text-xs text-slate-400 dark:text-slate-600">🎮</span>}</div>
                           <div className="flex-1 min-w-0"><h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-sky-500 dark:group-hover:text-sky-400 transition truncate">{item.title}</h4><div className="flex items-center gap-2 mt-0.5"><span className="text-[10px] text-slate-500 dark:text-slate-400">{item.category}</span>{item.delivery_type === "manual" && <span className="text-[9px] px-1.5 py-0.2 bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20 rounded font-semibold">🕒 Manual</span>}</div></div>
                           <div className="text-right shrink-0">{hasDiscount ? <div className="flex flex-col items-end"><span className="text-[10px] line-through text-slate-400 dark:text-slate-500">${item.price}</span><span className="text-xs font-bold text-emerald-500 dark:text-emerald-400">${item.discount_price}</span></div> : <span className="text-xs font-black text-sky-500 dark:text-sky-400 block">${item.price}</span>}</div>
                         </Link>
@@ -339,7 +340,7 @@ export default function StoreFront({
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-500 dark:text-slate-400 text-sm shadow-sm">No products found matching your criteria.</div>
           ) : (
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {filteredProducts.map((product) => <ProductCard key={product.id} product={product} />)}
+              {filteredProducts.map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}
             </div>
           )}
           <InfiniteLoader loading={loadingMore} hasMore={hasMore} onLoadMore={loadMore} />

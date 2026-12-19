@@ -16,6 +16,7 @@ interface Product extends CatalogProduct {
 interface Category {
   id: number;
   name: string;
+  image_url?: string | null;
   parent_category?: string | null;
   subcategory?: string | null;
   product_count?: number | null;
@@ -50,7 +51,7 @@ export default function AllProductsPage() {
           .select("*")
           .order("id", { ascending: false })
           .range(0, PAGE_SIZE - 1),
-        supabase.from("categories").select("id, name, parent_category, subcategory, product_count").is("subcategory", null).order("name"),
+        supabase.from("categories").select("id, name, image_url, parent_category, subcategory, product_count").order("name"),
       ]);
 
       if (cancelled) return;
@@ -123,6 +124,11 @@ export default function AllProductsPage() {
     return result;
   }, [products, searchQuery, selectedCategory, selectedDelivery, sortBy]);
 
+  const parentCategories = useMemo(
+    () => categories.filter((category) => !category.subcategory),
+    [categories],
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 p-4 text-slate-900 selection:bg-sky-500 selection:text-white dark:bg-slate-950 dark:text-white sm:p-6 md:p-10">
       <div className="mx-auto max-w-6xl space-y-7">
@@ -165,8 +171,8 @@ export default function AllProductsPage() {
             </div>
 
             <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 sm:col-span-3">
-              <option value="all">All Categories ({categories.length})</option>
-              {categories.map((category) => <option key={category.id} value={category.name}>{category.name} ({category.product_count || 0})</option>)}
+              <option value="all">All Categories ({parentCategories.length})</option>
+              {parentCategories.map((category) => <option key={category.id} value={category.name}>{category.name} ({category.product_count || 0})</option>)}
             </select>
 
             <select value={sortBy} onChange={(event) => setSortBy(event.target.value as SortOption)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 sm:col-span-3">
@@ -212,7 +218,7 @@ export default function AllProductsPage() {
               <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[10px] font-black text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300">Automatic loading</span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {filteredAndSortedProducts.map((product) => <ProductCard key={product.id} product={product} />)}
+              {filteredAndSortedProducts.map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}
             </div>
           </section>
         )}
