@@ -364,7 +364,9 @@ export async function GET(req: Request) {
     try {
       const state = await readState(supabase, family);
       currentCursor = state.cursor;
-      cursorHistory = state.cursorHistory;
+      // A completed stock pass starts a fresh cursor cycle. Do not let the
+      // previous catalog-sync history make the first stock page look repeated.
+      cursorHistory = stockOnly && !state.cursor ? [] : state.cursorHistory;
       const batch = await loadFamilyBatch(family, state.cursor, batchSize);
       const sync = stockOnly
         ? await refreshProviderStock(supabase, batch.products as CatalogProduct[])
