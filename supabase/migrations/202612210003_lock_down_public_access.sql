@@ -53,14 +53,6 @@ for insert
 to authenticated
 with check (id = auth.uid());
 
-drop policy if exists "Members can update own Telegram setting" on public.sellers;
-create policy "Members can update own Telegram setting"
-on public.sellers
-for update
-to authenticated
-using (id = auth.uid())
-with check (id = auth.uid());
-
 drop policy if exists "Members can read their own orders" on public.orders;
 create policy "Members can read their own orders"
 on public.orders
@@ -155,7 +147,7 @@ revoke all on table public.categories, public.products, public.sellers,
 
 grant select on table public.categories to anon, authenticated;
 grant select, insert, update, delete on table public.products to authenticated;
-grant select, insert, update on table public.sellers to authenticated;
+grant select, insert on table public.sellers to authenticated;
 grant update (telegram_chat_id) on table public.sellers to authenticated;
 grant select on table public.orders to authenticated;
 grant select, insert on table public.direct_messages to authenticated;
