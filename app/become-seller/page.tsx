@@ -317,14 +317,13 @@ export default function BecomeSellerPage() {
 
   const uploadFileToStorage = async (file: File, side: "front" | "back") => {
     const fileExt = file.name.split(".").pop();
-    const fileName = `kyc/${user.id}_${side}_${Date.now()}.${fileExt}`;
+    const fileName = `${user.id}/${side}_${Date.now()}.${fileExt}`;
     const { error } = await supabase.storage
-      .from("product-images")
+      .from("kyc-documents")
       .upload(fileName, file, { cacheControl: "3600", upsert: false });
 
     if (error) throw error;
-    const { data } = supabase.storage.from("product-images").getPublicUrl(fileName);
-    return data.publicUrl;
+    return fileName;
   };
 
   const handleGoogleSignIn = async () => {
