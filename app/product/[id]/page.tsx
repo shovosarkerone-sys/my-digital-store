@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { publicCatalogSupabase } from "@/lib/public-catalog-supabase";
 import { parseFazerSource, type FazerField } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
@@ -51,7 +52,7 @@ export default function ProductDetailPage() {
             setBuyerEmail(user.email);
           }
         }
-        const { data, error } = await supabase.from("catalog_products").select("*").eq("id", productId).maybeSingle();
+        const { data, error } = await publicCatalogSupabase.from("catalog_products").select("*").eq("id", productId).maybeSingle();
         if (error || !data) {
           setLoading(false);
           return;
@@ -65,7 +66,7 @@ export default function ProductDetailPage() {
         setBuyerFields(Object.fromEntries((providerMeta?.fields || []).map((field) => [field.key, ""])));
         await supabase.rpc("increment_views", { row_id: data.id });
         if (data.seller_id) {
-          await supabase.from("public_sellers").select("id, shop_name").eq("id", data.seller_id).maybeSingle();
+          await publicCatalogSupabase.from("public_sellers").select("id, shop_name").eq("id", data.seller_id).maybeSingle();
         }
       } catch (err) {
       } finally {
