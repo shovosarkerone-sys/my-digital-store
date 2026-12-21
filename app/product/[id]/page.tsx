@@ -64,7 +64,11 @@ export default function ProductDetailPage() {
         setCategories(categoryData || []);
         const providerMeta = parseFazerSource(data.source_url);
         setBuyerFields(Object.fromEntries((providerMeta?.fields || []).map((field) => [field.key, ""])));
-        await supabase.rpc("increment_views", { row_id: data.id });
+        await fetch("/api/product/view", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId: data.id }),
+        });
         if (data.seller_id) {
           await publicCatalogSupabase.from("public_sellers").select("id, shop_name").eq("id", data.seller_id).maybeSingle();
         }
