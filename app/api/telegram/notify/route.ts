@@ -1,6 +1,27 @@
 import { NextResponse } from "next/server";
 import { sendEmail } from "@/lib/email";
 
+const NOTIFY_WINDOW_MS = 60 * 1000;
+const NOTIFY_MAX_REQUESTS = 10;
+const notifyAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function clientKey(req: Request) {
+  return (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown")
+    .split(",")[0].trim().slice(0, 128);
+}
+
+function allowedNotify(key: string) {
+  const now = Date.now();
+  const current = notifyAttempts.get(key);
+  if (!current || current.resetAt <= now) {
+    notifyAttempts.set(key, { count: 1, resetAt: now + NOTIFY_WINDOW_MS });
+    return true;
+  }
+  if (current.count >= NOTIFY_MAX_REQUESTS) return false;
+  current.count += 1;
+  return true;
+}
+
 function escapeHtml(value: string) {
   return value
     .replace(/&/g, "&amp;")
@@ -68,13 +89,21 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    if (!allowedNotify(clientKey(req))) {
+      return NextResponse.json({ success: false, error: "Too many notification requests. Please try again shortly." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    }
+
     const body = await req.json();
 
-    const ticketId = String(body?.ticketId || "N/A");
-    const userName = String(body?.userName || "Member");
-    const email = String(body?.email || "").trim();
-    const subject = String(body?.subject || "Support Ticket");
-    const message = String(body?.message || "No Message");
+    const ticketId = String(body?.ticketId || "N/A").trim().slice(0, 80);
+    const userName = String(body?.userName || "Member").trim().slice(0, 120);
+    const email = String(body?.email || "").trim().slice(0, 254);
+    const subject = String(body?.subject || "Support Ticket").trim().slice(0, 120);
+    const message = String(body?.message || "No Message").trim().slice(0, 10000);
+
+    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      return NextResponse.json({ success: false, error: "A valid email address is required." }, { status: 400 });
+    }
 
     const telegramToken = process.env.TELEGRAM_BOT_TOKEN;
     const telegramChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
