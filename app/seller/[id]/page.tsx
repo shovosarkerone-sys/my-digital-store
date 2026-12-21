@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { supabase } from "@/lib/supabase";
+import { publicCatalogSupabase } from "@/lib/public-catalog-supabase";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
 import { getProductStock } from "@/lib/product-stock";
 
