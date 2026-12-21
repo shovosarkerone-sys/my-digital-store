@@ -817,7 +817,6 @@ function DashboardContent() {
                       <input type="text" value={telegramChatId} onChange={(e) => setTelegramChatId(e.target.value)} placeholder="Your Telegram ID" className="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-sky-500" />
                       <button type="button" disabled={savingTelegram} onClick={async () => {
                         setSavingTelegram(true);
-                        if (isSeller) await supabase.from("sellers").update({ telegram_chat_id: telegramChatId }).eq("id", user.id);
                         await supabase.auth.updateUser({ data: { telegram_chat_id: telegramChatId } });
                         setSavingTelegram(false);
                         alert("Telegram Alert ID Saved!");
