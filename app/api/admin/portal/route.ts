@@ -197,14 +197,17 @@ export async function POST(req: Request) {
         image_url: text(body.imageUrl, 2000) || null,
         image_override: Boolean(body.imageOverride),
       };
+      let category;
       if (Number.isInteger(categoryId) && categoryId > 0) {
-        const { error } = await supabase.from("categories").update(payload).eq("id", categoryId);
+        const { data, error } = await supabase.from("categories").update(payload).eq("id", categoryId).select().single();
         if (error) throw error;
+        category = data;
       } else {
-        const { error } = await supabase.from("categories").insert(payload);
+        const { data, error } = await supabase.from("categories").insert(payload).select().single();
         if (error) throw error;
+        category = data;
       }
-      return json({ success: true });
+      return json({ success: true, category });
     }
 
     if (action === "delete_category") {
