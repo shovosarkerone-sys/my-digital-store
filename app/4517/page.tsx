@@ -156,56 +156,101 @@ export default function SecretAdminPortal() {
     setPasswordInput("");
   };
 
+  const adminRequest = async (init: RequestInit = {}) => {
+    const response = await fetch("/api/admin/portal", {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init.headers || {}) },
+      credentials: "same-origin",
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Admin request failed.");
+    return result;
+  };
+
+  const fetchResource = async (resource: string) => {
+    const response = await fetch(`/api/admin/portal?resource=${encodeURIComponent(resource)}`, {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Could not load admin data.");
+    return result;
+  };
+
   const fetchCategories = async () => {
-    const { data } = await supabase.from("categories").select("*").order("name");
-    if (data) setCategories(data);
+    try {
+      const result = await fetchResource("categories");
+      setCategories(result.categories || []);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load categories.");
+    }
   };
 
   const fetchProducts = async () => {
-    const { data } = await supabase.from("products").select("*").order("id", { ascending: false });
-    if (data) setProducts(data);
+    try {
+      const result = await fetchResource("products");
+      setProducts(result.products || []);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load products.");
+    }
   };
 
   const fetchSellers = async () => {
-    const { data } = await supabase.from("sellers").select("*").order("id", { ascending: false });
-    if (data) setSellers(data);
+    try {
+      const result = await fetchResource("sellers");
+      setSellers(result.sellers || []);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load sellers.");
+    }
   };
 
   const fetchTickets = async () => {
-    const { data } = await supabase.from("support_tickets").select("*").order("id", { ascending: false });
-    if (data) setTickets(data);
+    try {
+      const result = await fetchResource("tickets");
+      setTickets(result.tickets || []);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load tickets.");
+    }
   };
 
   const fetchBannedUsers = async () => {
-    const { data } = await supabase.from("banned_users").select("*");
-    if (data) setBannedUsers(data);
+    try {
+      const result = await fetchResource("banned_users");
+      setBannedUsers(result.bannedUsers || []);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load banned users.");
+    }
   };
 
-  // Fixed TypeScript issue allowing string | null | undefined
   const handleToggleLock = async (userId: string | null | undefined, userEmail: string) => {
     if (!userId) return;
-    const isBanned = bannedUsers.some(b => b.user_id === userId);
+    const isBanned = bannedUsers.some((b) => b.user_id === userId);
     try {
-      if (isBanned) {
-        await supabase.from("banned_users").delete().eq("user_id", userId);
-        setMessage(`Account unlocked successfully: ${userEmail}`);
-      } else {
-        await supabase.from("banned_users").insert([{ user_id: userId, user_email: userEmail }]);
-        setMessage(`Account locked successfully: ${userEmail}`);
-      }
-      fetchBannedUsers();
-    } catch (err: any) {
-      alert(`Lock toggle failed: ${err.message}`);
+      await adminRequest({
+        method: "POST",
+        body: JSON.stringify({
+          action: isBanned ? "unban_user" : "ban_user",
+          userId,
+          userEmail,
+        }),
+      });
+      setMessage(`Account ${isBanned ? "unlocked" : "locked"} successfully: ${userEmail}`);
+      await fetchBannedUsers();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Lock toggle failed.");
     }
   };
 
   const handleQuickStatusUpdate = async (ticketId: number, status: string) => {
     try {
-      await supabase.from("support_tickets").update({ status }).eq("id", ticketId);
+      await adminRequest({
+        method: "POST",
+        body: JSON.stringify({ action: "update_ticket", ticketId, status }),
+      });
       setMessage(`Ticket #${ticketId} status updated to ${status}`);
-      fetchTickets();
-    } catch (err: any) {
-      alert(`Update failed: ${err.message}`);
+      await fetchTickets();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Update failed.");
     }
   };
 
@@ -215,12 +260,14 @@ export default function SecretAdminPortal() {
 
   const handleUpdateSellerStatus = async (sellerId: string, status: "verified" | "rejected") => {
     try {
-      const { error } = await supabase.from("sellers").update({ verification_status: status }).eq("id", sellerId);
-      if (error) throw error;
+      await adminRequest({
+        method: "POST",
+        body: JSON.stringify({ action: "update_seller", sellerId, status }),
+      });
       setMessage(`Merchant verification status updated to: ${status.toUpperCase()}`);
       await fetchSellers();
-    } catch (err: any) {
-      alert(`Error updating merchant: ${err.message}`);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Error updating merchant.");
     }
   };
 
@@ -236,36 +283,45 @@ export default function SecretAdminPortal() {
       } else if (discountDurationType === "lifetime") {
         computedDiscountUntil = "2099-12-31T23:59:59Z";
       }
-      const payload = {
-        title: title.trim(), category, price: parseFloat(price),
-        discount_price: discountPrice ? parseFloat(discountPrice) : null,
-        discount_until: computedDiscountUntil, image_url: autoCategoryImageUrl,
-        description: description.trim(), seller_name: "Official Store",
-      };
-      if (editingProductId) {
-        const { error } = await supabase.from("products").update(payload).eq("id", editingProductId);
-        if (error) throw error;
-      } else {
-        const { data, error } = await supabase.from("products")
-          .insert([{ ...payload, delivery_type: "auto", voucher_codes: "", views: 0, sold_count: 0 }])
-          .select().single();
-        if (error) throw error;
-        if (data) setEditingProductId(data.id);
-      }
+      const result = await adminRequest({
+        method: "POST",
+        body: JSON.stringify({
+          action: "save_product",
+          productId: editingProductId,
+          title: title.trim(),
+          category,
+          price: parseFloat(price),
+          discount_price: discountPrice ? parseFloat(discountPrice) : null,
+          discount_until: computedDiscountUntil,
+          image_url: autoCategoryImageUrl,
+          description: description.trim(),
+        }),
+      });
+      if (!editingProductId && result.product?.id) setEditingProductId(result.product.id);
       setProductStep(2);
-    } catch (err: any) { setMessage(`Error: ${err.message}`); } finally { setSubmitting(false); }
+    } catch (error) {
+      setMessage(`Error: ${error instanceof Error ? error.message : "Could not save product."}`);
+    } finally { setSubmitting(false); }
   };
 
   const handleProductStepTwoSubmit = async () => {
     if (!editingProductId) return;
     setSubmitting(true); setMessage("");
     try {
-      const payload = { delivery_type: deliveryType, voucher_codes: deliveryType === "auto" ? voucherCodes.trim() : null };
-      const { error } = await supabase.from("products").update(payload).eq("id", editingProductId);
-      if (error) throw error;
+      await adminRequest({
+        method: "POST",
+        body: JSON.stringify({
+          action: "save_product_delivery",
+          productId: editingProductId,
+          deliveryType,
+          voucherCodes: deliveryType === "auto" ? voucherCodes.trim() : null,
+        }),
+      });
       setMessage("Product published & delivery setup completed successfully!");
       resetProductForm(); await fetchProducts(); setActiveTab("all_products");
-    } catch (err: any) { setMessage(`Error: ${err.message}`); } finally { setSubmitting(false); }
+    } catch (error) {
+      setMessage(`Error: ${error instanceof Error ? error.message : "Could not save delivery settings."}`);
+    } finally { setSubmitting(false); }
   };
 
   const resetProductForm = () => {
@@ -277,11 +333,8 @@ export default function SecretAdminPortal() {
     setEditingProductId(p.id); setTitle(p.title); setCategory(p.category); setPrice(p.price.toString());
     setDiscountPrice(p.discount_price ? p.discount_price.toString() : "");
     if (p.discount_until) {
-      if (p.discount_until.startsWith("2099")) {
-        setDiscountDurationType("lifetime");
-      } else {
-        setDiscountDurationType("custom");
-      }
+      if (p.discount_until.startsWith("2099")) setDiscountDurationType("lifetime");
+      else setDiscountDurationType("custom");
     } else {
       setDiscountDurationType("none");
     }
@@ -291,8 +344,12 @@ export default function SecretAdminPortal() {
 
   const handleDeleteProduct = async (id: number) => {
     if (!confirm("Are you sure you want to permanently remove this product?")) return;
-    const { error } = await supabase.from("products").delete().eq("id", id);
-    if (!error) fetchProducts();
+    try {
+      await adminRequest({ method: "POST", body: JSON.stringify({ action: "delete_product", productId: id }) });
+      await fetchProducts();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not delete product.");
+    }
   };
 
   const handleCategoryImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -301,9 +358,6 @@ export default function SecretAdminPortal() {
   };
 
   const uploadImageToStorage = async (file: File, folder: string, stableKey?: string) => {
-    // A new versioned object avoids stale CDN responses and does not require
-    // Storage UPDATE permissions. Only the latest URL remains referenced by
-    // the category, so products never receive individual image copies.
     const fileName = `${folder}/${stableKey ? `${stableKey}-` : ""}${Date.now()}`;
     const { error } = await supabase.storage.from("product-images").upload(fileName, file, {
       cacheControl: "0",
@@ -312,8 +366,6 @@ export default function SecretAdminPortal() {
     });
     if (error) throw error;
     const { data } = supabase.storage.from("product-images").getPublicUrl(fileName);
-    // Keep one storage object per category while changing the URL version so
-    // browsers and the CDN show a replacement image immediately.
     return `${data.publicUrl}?v=${Date.now()}`;
   };
 
@@ -322,33 +374,36 @@ export default function SecretAdminPortal() {
     if (!categoryName.trim()) return;
     setSubmitting(true); setMessage("");
     try {
-      if (editingCategoryId) {
-        let finalCatImageUrl = existingCategoryImageUrl;
-        let finalImageOverride = existingCategoryImageOverride;
-        if (categoryImageFile) {
-          finalCatImageUrl = await uploadImageToStorage(categoryImageFile, "categories", String(editingCategoryId));
-          finalImageOverride = true;
-        }
-        const payload = { name: categoryName.trim(), image_url: finalCatImageUrl, image_override: finalImageOverride };
-        const { error } = await supabase.from("categories").update(payload).eq("id", editingCategoryId);
-        if (error) throw error;
-        setMessage("Category image updated. Every product in this category now uses it automatically.");
-      } else {
-        const { data: newCategory, error } = await supabase
-          .from("categories")
-          .insert([{ name: categoryName.trim(), image_url: null, image_override: false }])
-          .select("id")
-          .single();
-        if (error) throw error;
-        if (categoryImageFile && newCategory?.id) {
-          const finalCatImageUrl = await uploadImageToStorage(categoryImageFile, "categories", String(newCategory.id));
-          const { error: imageError } = await supabase.from("categories").update({ image_url: finalCatImageUrl, image_override: true }).eq("id", newCategory.id);
-          if (imageError) throw imageError;
-        }
-        setMessage("Category created successfully.");
+      const result = await adminRequest({
+        method: "POST",
+        body: JSON.stringify({
+          action: "save_category",
+          categoryId: editingCategoryId,
+          name: categoryName.trim(),
+          imageUrl: existingCategoryImageUrl,
+          imageOverride: existingCategoryImageOverride,
+        }),
+      });
+
+      if (categoryImageFile && result.category?.id) {
+        const finalCatImageUrl = await uploadImageToStorage(categoryImageFile, "categories", String(result.category.id));
+        await adminRequest({
+          method: "POST",
+          body: JSON.stringify({
+            action: "save_category",
+            categoryId: result.category.id,
+            name: categoryName.trim(),
+            imageUrl: finalCatImageUrl,
+            imageOverride: true,
+          }),
+        });
       }
+
+      setMessage(editingCategoryId ? "Category image updated successfully." : "Category created successfully.");
       resetCategoryForm(); await fetchCategories();
-    } catch (err: any) { setMessage(`Error: ${err.message}`); } finally { setSubmitting(false); }
+    } catch (error) {
+      setMessage(`Error: ${error instanceof Error ? error.message : "Could not save category."}`);
+    } finally { setSubmitting(false); }
   };
 
   const resetCategoryForm = () => {
@@ -363,8 +418,12 @@ export default function SecretAdminPortal() {
 
   const handleDeleteCategory = async (id: number) => {
     if (!confirm("Are you sure you want to permanently delete this category?")) return;
-    const { error } = await supabase.from("categories").delete().eq("id", id);
-    if (!error) fetchCategories();
+    try {
+      await adminRequest({ method: "POST", body: JSON.stringify({ action: "delete_category", categoryId: id }) });
+      await fetchCategories();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not delete category.");
+    }
   };
 
   if (!isAuthenticated) {
