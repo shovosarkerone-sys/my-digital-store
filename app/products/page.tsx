@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { supabase } from "@/lib/supabase";
+import { publicCatalogSupabase } from "@/lib/public-catalog-supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { CATALOG_PRODUCT_COLUMNS } from "@/lib/catalog-products";
 import { restoreScrollPosition } from "@/lib/scroll-restoration";
@@ -60,7 +60,7 @@ export default function AllProductsPage() {
           .select(CATALOG_PRODUCT_COLUMNS)
           .order("id", { ascending: false })
           .range(0, PAGE_SIZE - 1),
-        supabase.from("categories").select("id, name, image_url, image_override, parent_category, subcategory, product_count").order("name"),
+        publicCatalogSupabase.from("categories").select("id, name, image_url, image_override, parent_category, subcategory, product_count").order("name"),
       ]);
 
       if (cancelled) return;
