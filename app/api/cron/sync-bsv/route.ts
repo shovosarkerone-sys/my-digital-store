@@ -1,8 +1,18 @@
 import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
 import * as cheerio from "cheerio";
 
 export const dynamic = "force-dynamic";
+
+const SUPABASE_URL = "https://evhwesdmwinemzwnizaf.supabase.co";
+
+function db() {
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured.");
+  return createClient(SUPABASE_URL, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 const BLOCKED_WORDS = [
   "about",
@@ -24,9 +34,16 @@ const BLOCKED_WORDS = [
 ];
 
 export async function GET(req: Request) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const { searchParams } = new URL(req.url);
-    const page = parseInt(searchParams.get("page") || "1", 10);
+    const requestedPage = parseInt(searchParams.get("page") || "1", 10);
+    const page = Number.isFinite(requestedPage) ? Math.min(10, Math.max(1, requestedPage)) : 1;
+    const supabase = db();
 
     const bsvDirectUrl =
       page === 1
