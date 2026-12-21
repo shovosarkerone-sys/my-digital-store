@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
+import { publicCatalogSupabase } from "@/lib/public-catalog-supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { getCatalogImageUrl } from "@/lib/fazercards-image";
 import { getEffectiveCatalogImageUrl } from "@/lib/catalog-image";
