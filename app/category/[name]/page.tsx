@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { supabase } from "@/lib/supabase";
+import { publicCatalogSupabase } from "@/lib/public-catalog-supabase";
 import { isFazerProductVisible } from "@/lib/fazercards-source";
 import { CATALOG_PRODUCT_COLUMNS } from "@/lib/catalog-products";
 import { restoreScrollPosition } from "@/lib/scroll-restoration";
@@ -66,7 +66,7 @@ export default function CategoryProductsPage() {
       if (!categoryName) return;
       const requestKey = `${categoryName}::${subcategoryName}`;
       setLoading(true);
-      let query = supabase.from("catalog_products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
+      let query = publicCatalogSupabase.from("catalog_products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
       if (subcategoryName) query = query.eq("subcategory", subcategoryName);
       const { data } = await query.order("id", { ascending: false }).range(0, PAGE_SIZE - 1);
 
@@ -86,7 +86,7 @@ export default function CategoryProductsPage() {
     if (!categoryName || loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      let query = supabase.from("catalog_products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
+      let query = publicCatalogSupabase.from("catalog_products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
       if (subcategoryName) query = query.eq("subcategory", subcategoryName);
       const { data } = await query.order("id", { ascending: false }).range(nextOffset, nextOffset + PAGE_SIZE - 1);
       const rows = (data || []) as unknown as Product[];
