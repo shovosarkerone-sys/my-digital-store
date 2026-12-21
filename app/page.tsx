@@ -10,7 +10,7 @@ export default async function HomePage() {
   // ডাটাবেজ থেকে ক্যাটাগরি ও প্রোডাক্ট ফেচ করা
   const [{ data: products }, { data: categories }] = await Promise.all([
     publicCatalogSupabase.from("catalog_products").select(CATALOG_PRODUCT_COLUMNS).order("id", { ascending: false }).range(0, PAGE_SIZE - 1),
-    supabase
+    publicCatalogSupabase
       .from("categories")
       .select("id, name, image_url, image_override, parent_category, subcategory, product_count")
       .order("name", { ascending: true }),
