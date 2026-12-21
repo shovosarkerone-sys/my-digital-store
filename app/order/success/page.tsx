@@ -4,7 +4,6 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { supabase } from "@/lib/supabase";
 
 interface OrderData {
   id: number;
@@ -36,17 +35,19 @@ function OrderSuccessContent() {
       }
 
       try {
-        const { data, error } = await supabase
-          .from("orders")
-          .select("*")
-          .eq("payment_id", orderId)
-          .maybeSingle();
-
-        if (data) {
-          setOrder(data);
+        const buyerEmail = sessionStorage.getItem(`inskeys_order_email:${orderId}`) || "";
+        if (buyerEmail) {
+          const response = await fetch("/api/order/lookup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ orderId, email: buyerEmail }),
+          });
+          const payload = await response.json();
+          if (response.ok && payload?.order) setOrder(payload.order);
+          sessionStorage.removeItem(`inskeys_order_email:${orderId}`);
         }
       } catch (err) {
-        console.error("Error fetching order:", err);
+        console.error("Secure order lookup failed:", err);
       } finally {
         setLoading(false);
       }
