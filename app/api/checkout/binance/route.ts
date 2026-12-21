@@ -4,6 +4,26 @@ import { encodeFazerFields, parseFazerSource } from "@/lib/fazercards-source";
 
 const SUPABASE_URL = "https://evhwesdmwinemzwnizaf.supabase.co";
 const DEFAULT_USD_TO_BDT_RATE = 125;
+const CHECKOUT_WINDOW_MS = 60 * 1000;
+const CHECKOUT_MAX_REQUESTS = 8;
+const checkoutAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function clientKey(req: Request) {
+  return (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown")
+    .split(",")[0].trim().slice(0, 128);
+}
+
+function allowedCheckout(key: string) {
+  const now = Date.now();
+  const current = checkoutAttempts.get(key);
+  if (!current || current.resetAt <= now) {
+    checkoutAttempts.set(key, { count: 1, resetAt: now + CHECKOUT_WINDOW_MS });
+    return true;
+  }
+  if (current.count >= CHECKOUT_MAX_REQUESTS) return false;
+  current.count += 1;
+  return true;
+}
 
 function getPaymentLabel(paymentMethod: string) {
   return paymentMethod === "bkash_manual" ? "bKash Send Money" : "Binance Pay";
@@ -11,17 +31,21 @@ function getPaymentLabel(paymentMethod: string) {
 
 export async function POST(req: Request) {
   try {
+    if (!allowedCheckout(clientKey(req))) {
+      return NextResponse.json({ error: "Too many checkout attempts. Please try again shortly." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    }
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceRoleKey) {
       return NextResponse.json({ error: "Checkout is temporarily unavailable. Please contact support." }, { status: 500 });
     }
 
     const { productId, buyerEmail, transactionId, paymentMethod, buyerFields } = await req.json();
+    const numericProductId = Number(productId);
     const email = String(buyerEmail || "").trim().toLowerCase();
     const txid = String(transactionId || "").trim();
     const method = paymentMethod === "bkash" ? "bkash_manual" : paymentMethod;
 
-    if (!productId || !email.includes("@") || txid.length < 5 || txid.length > 180 || !["bkash_manual", "binance_pay"].includes(method)) {
+    if (!Number.isInteger(numericProductId) || numericProductId <= 0 || email.length > 254 || !email.includes("@") || txid.length < 5 || txid.length > 180 || !["bkash_manual", "binance_pay"].includes(method)) {
       return NextResponse.json({ error: "Please provide a valid email, payment method and transaction ID." }, { status: 400 });
     }
 
@@ -29,7 +53,7 @@ export async function POST(req: Request) {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const { data: product, error: productError } = await supabase.from("products").select("*").eq("id", productId).single();
+    const { data: product, error: productError } = await supabase.from("products").select("*").eq("id", numericProductId).single();
     if (productError || !product) return NextResponse.json({ error: "Product not found." }, { status: 404 });
 
     const fazerProduct = parseFazerSource(product.source_url);
