@@ -135,11 +135,12 @@ export function isFazerSource(sourceUrl?: string | null) {
  */
 export function isFazerProductVisible(
   sourceUrl?: string | null,
-  voucherCodes?: string | null,
+  voucherCodesOrStock?: string | number | null,
   providerStock?: number | null,
 ) {
   if (!isFazerSource(sourceUrl)) return true;
   if (typeof providerStock === "number") return providerStock > 0;
   if (providerStock === null) return true;
-  return Boolean(voucherCodes && voucherCodes.trim());
+  if (typeof voucherCodesOrStock === "number") return voucherCodesOrStock > 0;
+  return Boolean(voucherCodesOrStock && voucherCodesOrStock.trim());
 }

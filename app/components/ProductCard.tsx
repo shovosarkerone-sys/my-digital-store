@@ -21,7 +21,7 @@ export interface CatalogProduct {
   views?: number;
   seller_id?: string | null;
   seller_name?: string | null;
-  voucher_codes?: string | null;
+  voucher_stock?: number | null;
   sold_count?: number;
   source_url?: string | null;
   provider_stock?: number | null;

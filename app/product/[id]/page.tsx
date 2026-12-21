@@ -51,7 +51,7 @@ export default function ProductDetailPage() {
             setBuyerEmail(user.email);
           }
         }
-        const { data, error } = await supabase.from("products").select("*").eq("id", productId).maybeSingle();
+        const { data, error } = await supabase.from("catalog_products").select("*").eq("id", productId).maybeSingle();
         if (error || !data) {
           setLoading(false);
           return;
@@ -63,12 +63,9 @@ export default function ProductDetailPage() {
         setCategories(categoryData || []);
         const providerMeta = parseFazerSource(data.source_url);
         setBuyerFields(Object.fromEntries((providerMeta?.fields || []).map((field) => [field.key, ""])));
-        await supabase.from("products").update({ views: (data.views || 0) + 1 }).eq("id", data.id);
+        await supabase.rpc("increment_views", { row_id: data.id });
         if (data.seller_id) {
-          const { data: sellerData } = await supabase.from("sellers").select("email, shop_name").eq("id", data.seller_id).maybeSingle();
-          if (sellerData?.email) {
-            setSellerEmail(sellerData.email);
-          }
+          await supabase.from("public_sellers").select("id, shop_name").eq("id", data.seller_id).maybeSingle();
         }
       } catch (err) {
       } finally {
@@ -162,6 +159,9 @@ export default function ProductDetailPage() {
       });
       const data = await res.json();
       if (data.checkoutUrl) {
+        if (data.orderId) {
+          sessionStorage.setItem(`inskeys_order_email:${data.orderId}`, emailToUse);
+        }
         window.location.href = data.checkoutUrl;
       } else {
         setPaymentError(data.error || "Failed to initialize payment gateway.");
@@ -196,6 +196,9 @@ export default function ProductDetailPage() {
       if (!res.ok) {
         setPaymentError(data.error || "Could not submit your payment details.");
         return;
+      }
+      if (data.orderId) {
+        sessionStorage.setItem(`inskeys_order_email:${data.orderId}`, emailToUse);
       }
       setSubmittedOrderId(data.orderId);
       setBinanceSubmitted(true);

@@ -21,11 +21,13 @@ export async function POST(req: Request) {
   try {
     const rawBody = await req.text();
     const secret = process.env.FAZERCARDS_WEBHOOK_SECRET;
-    if (secret) {
-      const received = req.headers.get("x-fazercards-signature") || req.headers.get("x-webhook-signature") || req.headers.get("x-signature");
-      if (!signatureMatches(rawBody, received, secret)) {
-        return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
-      }
+    if (!secret) {
+      console.error("FAZERCARDS_WEBHOOK_SECRET is not configured.");
+      return NextResponse.json({ error: "Webhook authentication is not configured." }, { status: 503 });
+    }
+    const received = req.headers.get("x-fazercards-signature") || req.headers.get("x-webhook-signature") || req.headers.get("x-signature");
+    if (!signatureMatches(rawBody, received, secret)) {
+      return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
     }
 
     const payload = JSON.parse(rawBody);

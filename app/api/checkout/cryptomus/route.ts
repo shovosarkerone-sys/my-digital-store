@@ -155,7 +155,7 @@ export async function POST(req: Request) {
       }
       // --- 🚀 টেলিগ্রাম নোটিফিকেশন শেষ ---
 
-      return NextResponse.json({ checkoutUrl: data.result.url });
+      return NextResponse.json({ checkoutUrl: data.result.url, orderId });
     } else {
       await supabase.from("orders").update({ payment_status: "failed" }).eq("payment_id", orderId);
       return NextResponse.json({ error: data.message || "Payment Failed" }, { status: 500 });

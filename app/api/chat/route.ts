@@ -27,12 +27,39 @@ const FREE_FLASH_MODELS = [
   "gemini-flash-latest",
 ];
 
+const CHAT_WINDOW_MS = 60 * 1000;
+const CHAT_MAX_REQUESTS = 20;
+const chatRequests = new Map<string, { count: number; resetAt: number }>();
+
+function clientKey(req: Request) {
+  return (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown")
+    .split(",")[0]
+    .trim()
+    .slice(0, 128);
+}
+
+function allowedChatRequest(key: string) {
+  const now = Date.now();
+  const current = chatRequests.get(key);
+  if (!current || current.resetAt <= now) {
+    chatRequests.set(key, { count: 1, resetAt: now + CHAT_WINDOW_MS });
+    return true;
+  }
+  if (current.count >= CHAT_MAX_REQUESTS) return false;
+  current.count += 1;
+  return true;
+}
+
 export async function POST(req: Request) {
   try {
+    if (!allowedChatRequest(clientKey(req))) {
+      return NextResponse.json({ error: "Too many chat requests. Please try again shortly." }, { status: 429 });
+    }
+
     const { message } = await req.json();
 
-    if (!message || typeof message !== "string") {
-      return NextResponse.json({ error: "Message is required" }, { status: 400 });
+    if (!message || typeof message !== "string" || message.trim().length === 0 || message.length > 2000) {
+      return NextResponse.json({ error: "Message must be between 1 and 2000 characters." }, { status: 400 });
     }
 
     const rawKey = process.env.GEMINI_API_KEY;

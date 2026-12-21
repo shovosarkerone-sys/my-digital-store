@@ -11,7 +11,6 @@ import { getProductStock } from "@/lib/product-stock";
 interface SellerInfo {
   id: string;
   shop_name: string;
-  email?: string;
   created_at: string;
   country?: string;
   seller_level?: number;
@@ -31,7 +30,7 @@ interface Product {
   delivery_type?: "auto" | "manual";
   image_url: string | null;
   source_url?: string | null;
-  voucher_codes?: string | null;
+  voucher_stock?: number | null;
   sold_count?: number;
   views?: number;
   provider_stock?: number | null;
@@ -86,7 +85,7 @@ export default function SellerPublicProfile() {
       try {
         // ১. সেলারের তথ্য লোড
         const { data: sellerData } = await supabase
-          .from("sellers")
+          .from("public_sellers")
           .select("*")
           .eq("id", sellerId)
           .maybeSingle();
@@ -109,8 +108,8 @@ export default function SellerPublicProfile() {
 
         // ২. এই সেলারের পণ্যসমূহ লোড
         const { data: productData } = await supabase
-          .from("products")
-          .select("id, title, category, price, discount_price, discount_until, delivery_type, image_url, voucher_codes, provider_stock, provider_stock_updated_at, source_url, sold_count, views")
+          .from("catalog_products")
+          .select("id, title, category, price, discount_price, discount_until, delivery_type, image_url, voucher_stock, provider_stock, provider_stock_updated_at, source_url, sold_count, views")
           .eq("seller_id", sellerId)
           .order("id", { ascending: false });
 
@@ -161,7 +160,7 @@ export default function SellerPublicProfile() {
   };
 
   const handleStartChat = () => {
-    const contactEmail = seller?.email || "contact@inskeys.com";
+    const contactEmail = "contact@inskeys.com";
     router.push(`/dashboard?tab=messages&contact=${encodeURIComponent(contactEmail)}`);
   };
 
