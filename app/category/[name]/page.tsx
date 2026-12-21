@@ -66,13 +66,13 @@ export default function CategoryProductsPage() {
       if (!categoryName) return;
       const requestKey = `${categoryName}::${subcategoryName}`;
       setLoading(true);
-      let query = supabase.from("products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
+      let query = supabase.from("catalog_products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
       if (subcategoryName) query = query.eq("subcategory", subcategoryName);
       const { data } = await query.order("id", { ascending: false }).range(0, PAGE_SIZE - 1);
 
       if (cancelled) return;
       const rows = (data || []) as unknown as Product[];
-      setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock)));
+      setProducts(rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_stock, product.provider_stock)));
       setNextOffset(rows.length);
       setHasMore(rows.length === PAGE_SIZE);
       loadedCatalogKey.current = requestKey;
@@ -86,11 +86,11 @@ export default function CategoryProductsPage() {
     if (!categoryName || loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      let query = supabase.from("products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
+      let query = supabase.from("catalog_products").select(CATALOG_PRODUCT_COLUMNS).eq("parent_category", categoryName);
       if (subcategoryName) query = query.eq("subcategory", subcategoryName);
       const { data } = await query.order("id", { ascending: false }).range(nextOffset, nextOffset + PAGE_SIZE - 1);
       const rows = (data || []) as unknown as Product[];
-      const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock));
+      const visible = rows.filter((product) => isFazerProductVisible(product.source_url, product.voucher_stock, product.provider_stock));
       setProducts((current) => {
         const ids = new Set(current.map((item) => item.id));
         return [...current, ...visible.filter((item) => !ids.has(item.id))];
