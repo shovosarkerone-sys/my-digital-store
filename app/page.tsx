@@ -9,7 +9,7 @@ const PAGE_SIZE = 100;
 export default async function HomePage() {
   // ডাটাবেজ থেকে ক্যাটাগরি ও প্রোডাক্ট ফেচ করা
   const [{ data: products }, { data: categories }] = await Promise.all([
-    supabase.from("products").select(CATALOG_PRODUCT_COLUMNS).order("id", { ascending: false }).range(0, PAGE_SIZE - 1),
+    supabase.from("catalog_products").select(CATALOG_PRODUCT_COLUMNS).order("id", { ascending: false }).range(0, PAGE_SIZE - 1),
     supabase
       .from("categories")
       .select("id, name, image_url, image_override, parent_category, subcategory, product_count")
@@ -31,7 +31,7 @@ export default async function HomePage() {
     views?: number;
     seller_id?: string | null;
     seller_name?: string | null;
-    voucher_codes?: string | null;
+    voucher_stock?: number | null;
     source_url?: string | null;
     sold_count?: number;
     provider_stock?: number | null;
@@ -44,7 +44,7 @@ export default async function HomePage() {
 
   return (
     <StoreFront
-      initialProducts={rawProducts.filter((product) => isFazerProductVisible(product.source_url, product.voucher_codes, product.provider_stock))}
+      initialProducts={rawProducts.filter((product) => isFazerProductVisible(product.source_url, product.voucher_stock, product.provider_stock))}
       categories={categoryRows}
       initialOffset={rawProducts.length}
       initialHasMore={rawProducts.length === PAGE_SIZE}
