@@ -76,7 +76,18 @@ export async function GET(req: Request) {
     if (resource === "sellers") {
       const { data, error } = await supabase.from("sellers").select("*").order("id", { ascending: false });
       if (error) throw error;
-      return json({ sellers: data || [] });
+      const sellers = await Promise.all((data || []).map(async (seller) => {
+        const result = { ...seller } as Record<string, unknown>;
+        for (const field of ["document_url", "document_front_url", "document_back_url"]) {
+          const value = result[field];
+          if (typeof value === "string" && value && !value.startsWith("http")) {
+            const { data: signed } = await supabase.storage.from("kyc-documents").createSignedUrl(value, 600);
+            result[field] = signed?.signedUrl || null;
+          }
+        }
+        return result;
+      }));
+      return json({ sellers });
     }
     if (resource === "tickets") {
       const { data, error } = await supabase.from("support_tickets").select("*").order("id", { ascending: false });
