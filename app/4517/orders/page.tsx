@@ -61,7 +61,6 @@ export default function AdminOrdersPage() {
         } else {
           setError(result.error || "Could not load orders.");
         }
-        setOrders([]);
       } else {
         setOrders((result.orders || []) as Order[]);
       }
