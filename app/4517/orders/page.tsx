@@ -17,6 +17,7 @@ interface Order {
   payment_id: string;
   transaction_id?: string | null;
   payment_reviewed_at?: string | null;
+  payment_rejection_reason?: string | null;
   delivery_type: "auto" | "manual" | null;
   delivery_content: string | null;
   protection_until: string | null;
@@ -38,6 +39,9 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState("");
+  const [rejectingOrder, setRejectingOrder] = useState<Order | null>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
@@ -57,7 +61,6 @@ export default function AdminOrdersPage() {
         } else {
           setError(result.error || "Could not load orders.");
         }
-        setOrders([]);
       } else {
         setOrders((result.orders || []) as Order[]);
       }
@@ -67,34 +70,66 @@ export default function AdminOrdersPage() {
     setLoading(false);
   }, []);
 
-  const reviewOrder = async (orderId: number, action: "approve" | "reject" | "fulfill" | "deliver") => {
-    let deliveryContent = "";
+  const reviewOrder = async (
+    orderId: number,
+    action: "approve" | "reject" | "fulfill" | "deliver",
+    providedDeliveryContent = "",
+    providedRejectionReason = ""
+  ) => {
+    let deliveryContent = providedDeliveryContent;
     if (action === "deliver") {
       deliveryContent = window.prompt("Paste the product code, activation key or delivery details for this buyer:")?.trim() || "";
       if (!deliveryContent) return;
+    }
+    const reason = providedRejectionReason.trim();
+    if (action === "reject" && reason.length < 5) {
+      setError("Please enter a rejection reason of at least 5 characters.");
+      return;
     }
     const confirmText = action === "approve"
       ? "Confirm that you checked the payment transaction and received the exact amount?"
       : action === "fulfill" ? "Allocate the next available product code and email it to the buyer?"
       : action === "deliver" ? "Send these delivery details to the buyer by email?"
       : "Reject this manual payment order?";
-    if (!window.confirm(confirmText)) return;
+    if (action !== "reject" && !window.confirm(confirmText)) return;
     setError("");
     try {
       const response = await fetch("/api/admin/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" }, credentials: "same-origin",
-        body: JSON.stringify({ orderId, action, deliveryContent }),
+        body: JSON.stringify({ orderId, action, deliveryContent, rejectionReason: reason }),
       });
       const result = await response.json();
       if (!response.ok) {
         setError(result.error || "Could not update this order.");
         return;
       }
+      if (action === "reject") {
+        setRejectingOrder(null);
+        setRejectionReason("");
+      }
       await fetchOrders();
     } catch {
       setError("Could not connect to the verification service.");
     }
+  };
+
+  const openRejectForm = (order: Order) => {
+    setError("");
+    setRejectingOrder(order);
+    setRejectionReason("");
+  };
+
+  const submitRejection = async () => {
+    if (!rejectingOrder) return;
+    const reason = rejectionReason.trim();
+    if (reason.length < 5) {
+      setError("Please enter a rejection reason of at least 5 characters.");
+      return;
+    }
+    setRejectSubmitting(true);
+    await reviewOrder(rejectingOrder.id, "reject", "", reason);
+    setRejectSubmitting(false);
   };
 
   useEffect(() => {
@@ -171,6 +206,41 @@ export default function AdminOrdersPage() {
 
         {error && <div className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-4 text-sm text-rose-600">{error}</div>}
 
+        {rejectingOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+            <form onSubmit={(event) => { event.preventDefault(); void submitRejection(); }} className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-black">Reject payment</h2>
+                  <p className="mt-1 text-xs text-slate-500">Order: <span className="font-mono">{rejectingOrder.payment_id || "#" + rejectingOrder.id}</span></p>
+                </div>
+                <button type="button" onClick={() => setRejectingOrder(null)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xl" aria-label="Close">×</button>
+              </div>
+              <label className="mt-5 block text-sm font-bold">
+                Reason for rejection
+                <textarea
+                  value={rejectionReason}
+                  onChange={(event) => setRejectionReason(event.target.value)}
+                  maxLength={1000}
+                  minLength={5}
+                  required
+                  autoFocus
+                  rows={5}
+                  placeholder="Example: Transaction ID is invalid, payment was not received, or the submitted ID was used for a demo."
+                  className="mt-2 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              </label>
+              <p className="mt-1 text-[11px] text-slate-500">{rejectionReason.length}/1000 characters · Minimum 5 characters</p>
+              <div className="mt-5 flex justify-end gap-2">
+                <button type="button" onClick={() => setRejectingOrder(null)} className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm font-bold">Cancel</button>
+                <button type="submit" disabled={rejectSubmitting || rejectionReason.trim().length < 5} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+                  {rejectSubmitting ? "Rejecting..." : "Reject Payment"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           {loading ? (
             <div className="p-10 text-center text-sm text-slate-500">Loading orders...</div>
@@ -217,9 +287,10 @@ export default function AdminOrdersPage() {
                                 <div><p className="text-slate-500 mb-1">Payment reference</p><p className="font-mono break-all">{order.payment_id}</p></div>
                                 <div><p className="text-slate-500 mb-1">36-hour protection expires</p><p>{order.protection_until ? formatDate(order.protection_until) : "Not set yet"}</p></div>
                                 {order.transaction_id && <div className="md:col-span-2"><p className="text-slate-500 mb-1">Payment Transaction ID</p><p className="font-mono break-all font-bold">{order.transaction_id}</p><p className="text-[10px] text-amber-600 mt-1">Verify this transaction in the relevant bKash or Binance Pay account before approving.</p></div>}
-                                {["binance_pay", "bkash_manual"].includes(order.payment_provider) && order.payment_status === "pending" && <div className="md:col-span-2 flex flex-wrap gap-2"><button onClick={() => reviewOrder(order.id, "approve")} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Verify & Approve Payment</button><button onClick={() => reviewOrder(order.id, "reject")} className="px-4 py-2 rounded-lg bg-rose-600/10 text-rose-600 border border-rose-500/20 text-xs font-bold">Reject Payment</button></div>}
+                                {["binance_pay", "bkash_manual"].includes(order.payment_provider) && order.payment_status === "pending" && <div className="md:col-span-2 flex flex-wrap gap-2"><button onClick={() => reviewOrder(order.id, "approve")} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Verify & Approve Payment</button><button onClick={() => openRejectForm(order)} className="px-4 py-2 rounded-lg bg-rose-600/10 text-rose-600 border border-rose-500/20 text-xs font-bold">Reject Payment</button></div>}
                                 {order.payment_status === "completed" && order.delivery_content === "MANUAL_FULFILLMENT_PENDING" && <div className="md:col-span-2"><button onClick={() => reviewOrder(order.id, "deliver")} className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold">Enter Delivery & Email Buyer</button><p className="text-[10px] text-amber-600 mt-1">Paste the code or activation details you received from the supplier.</p></div>}
                                 {order.payment_status === "completed" && (order.delivery_type || "auto") === "auto" && ["AUTO_DELIVERY_KEY_READY", "AUTO_DELIVERY_PENDING_STOCK", ""].includes(String(order.delivery_content || "")) && <div className="md:col-span-2"><button onClick={() => reviewOrder(order.id, "fulfill")} className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">Fulfill Delivery & Email Code</button><p className="text-[10px] text-amber-600 mt-1">Requires at least one real voucher code in product stock.</p></div>}
+                                {order.payment_rejection_reason && <div className="md:col-span-2"><p className="text-slate-500 mb-1">Payment rejection reason</p><pre className="whitespace-pre-wrap break-words font-sans rounded-xl bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 p-3 text-rose-700 dark:text-rose-300">{order.payment_rejection_reason}</pre></div>}
                                 <div className="md:col-span-2"><p className="text-slate-500 mb-1">Delivery information</p><pre className="whitespace-pre-wrap break-words font-sans rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3">{order.delivery_content || "No delivery information recorded."}</pre></div>
                               </div>
                             </td>
