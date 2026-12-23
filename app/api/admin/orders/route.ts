@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isValidAdminSession } from "@/lib/admin-session";
+import { isValidAdminSession, refreshAdminSession } from "@/lib/admin-session";
 import { createClient } from "@supabase/supabase-js";
 import { sendEmail } from "@/lib/email";
 import { decodeFazerFields, parseFazerSource } from "@/lib/fazercards-source";
@@ -62,6 +62,8 @@ async function sendTelegram(message: string) {
   }
 }
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized. Please sign in to the Admin Console." }, { status: 401 });
   try {
@@ -70,7 +72,10 @@ export async function GET(req: Request) {
       .select("id,created_at,user_email,product_id,product_title,amount,currency,payment_status,payment_provider,payment_id,transaction_id,payment_reviewed_at,delivery_type,delivery_content,protection_until")
       .order("created_at", { ascending: false });
     if (error) throw error;
-    return NextResponse.json({ orders: data || [] });
+    return refreshAdminSession(req, NextResponse.json(
+      { orders: data || [] },
+      { headers: { "Cache-Control": "no-store" } }
+    ));
   } catch (error: any) {
     console.error("Admin orders fetch failed:", error);
     return NextResponse.json({ error: "Could not load orders." }, { status: 500 });
@@ -107,7 +112,7 @@ export async function POST(req: Request) {
         if (product) await supabase.from("products").update({ sold_count: Number(product.sold_count || 0) + 1 }).eq("id", product.id);
       }
       await sendDeliveryEmail(order, content);
-      return NextResponse.json({ success: true, status: "delivered" });
+      return refreshAdminSession(req, NextResponse.json({ success: true, status: "delivered" }));
     }
 
     if (action === "fulfill") {
@@ -134,7 +139,7 @@ export async function POST(req: Request) {
       const { error: updateError } = await supabase.from("orders").update({ delivery_content: delivery }).eq("id", order.id);
       if (updateError) throw updateError;
       await sendDeliveryEmail(order, delivery);
-      return NextResponse.json({ success: true, status: "delivered" });
+      return refreshAdminSession(req, NextResponse.json({ success: true, status: "delivered" }));
     }
 
     if (!["binance_pay", "bkash_manual"].includes(order.payment_provider)) {
@@ -147,7 +152,7 @@ export async function POST(req: Request) {
         payment_status: "failed", payment_reviewed_at: new Date().toISOString(),
       }).eq("id", order.id).eq("payment_status", "pending");
       if (error) throw error;
-      return NextResponse.json({ success: true, status: "failed" });
+      return refreshAdminSession(req, NextResponse.json({ success: true, status: "failed" }));
     }
 
     const { data: claimed, error: claimError } = await supabase.from("orders")
@@ -214,7 +219,7 @@ export async function POST(req: Request) {
     const providerText = providerPending ? "provider processing" : deliveredAutomatically ? "automatic delivery completed" : "manual delivery required";
     await sendTelegram(`✅ ${paymentLabel(order.payment_provider)} verified\nOrder: ${order.payment_id}\nBuyer: ${order.user_email}\nProduct: ${order.product_title}\nTransaction: ${order.transaction_id || "—"}\nDelivery: ${providerText}`);
 
-    return NextResponse.json({ success: true, status: "completed", delivery: providerPending ? "provider_pending" : deliveredAutomatically ? "delivered" : "manual_pending" });
+    return refreshAdminSession(req, NextResponse.json({ success: true, status: "completed", delivery: providerPending ? "provider_pending" : deliveredAutomatically ? "delivered" : "manual_pending" }));
   } catch (error: any) {
     console.error("Admin order verification failed:", error);
     return NextResponse.json({ error: "Could not update this order." }, { status: 500 });
