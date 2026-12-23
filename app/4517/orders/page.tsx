@@ -43,12 +43,17 @@ export default function AdminOrdersPage() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/admin/orders", { credentials: "same-origin" });
+      const response = await fetch("/api/admin/orders", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
       const result = await response.json();
       if (!response.ok) {
         if (response.status === 401) {
           sessionStorage.removeItem("admin_authenticated");
+          sessionStorage.setItem("admin_return_path", "/4517/orders");
           setError("Admin session expired. Please sign in again from the Admin Console.");
+          router.replace("/4517");
         } else {
           setError(result.error || "Could not load orders.");
         }
@@ -58,7 +63,6 @@ export default function AdminOrdersPage() {
       }
     } catch {
       setError("Could not connect to the orders service.");
-      setOrders([]);
     }
     setLoading(false);
   }, []);
@@ -96,6 +100,7 @@ export default function AdminOrdersPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (sessionStorage.getItem("admin_authenticated") !== "true") {
+      sessionStorage.setItem("admin_return_path", "/4517/orders");
       router.replace("/4517");
       return;
     }
@@ -169,6 +174,15 @@ export default function AdminOrdersPage() {
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           {loading ? (
             <div className="p-10 text-center text-sm text-slate-500">Loading orders...</div>
+          ) : error && orders.length === 0 ? (
+            <div className="p-12 text-center">
+              <div className="text-4xl mb-3">🔐</div>
+              <h2 className="font-bold">Could not load orders</h2>
+              <p className="text-sm text-rose-600 mt-2">{error}</p>
+              <Link href="/4517" className="inline-block mt-4 text-sm font-bold text-sky-600 hover:underline">
+                Sign in again from the Admin Console
+              </Link>
+            </div>
           ) : filteredOrders.length === 0 ? (
             <div className="p-12 text-center">
               <div className="text-4xl mb-3">📦</div><h2 className="font-bold">{orders.length === 0 ? "No orders yet" : "No matching orders"}</h2>

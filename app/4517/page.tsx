@@ -143,6 +143,14 @@ export default function SecretAdminPortal() {
       setIsAuthenticated(true);
       sessionStorage.setItem("admin_authenticated", "true");
       setPasswordInput("");
+
+      const returnPath = sessionStorage.getItem("admin_return_path");
+      if (returnPath && returnPath.startsWith("/4517")) {
+        sessionStorage.removeItem("admin_return_path");
+        window.location.assign(returnPath);
+        return;
+      }
+
       fetchAllData();
     } catch {
       setPasswordError("Could not connect to the admin login service.");

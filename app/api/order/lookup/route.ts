@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!key) return NextResponse.json({ error: "Order lookup is temporarily unavailable." }, { status: 500 });
     const supabase = createClient("https://evhwesdmwinemzwnizaf.supabase.co", key, { auth: { autoRefreshToken: false, persistSession: false } });
-    const { data, error } = await supabase.from("orders").select("payment_id,user_email,product_title,amount,currency,payment_status,delivery_type,delivery_content,seller_id,seller_name,created_at").eq("payment_id", paymentId).ilike("user_email", buyerEmail).maybeSingle();
+    const { data, error } = await supabase.from("orders").select("payment_id,user_email,product_title,amount,currency,payment_status,delivery_type,delivery_content,created_at").eq("payment_id", paymentId).ilike("user_email", buyerEmail).maybeSingle();
     if (error) throw error;
     if (!data) return NextResponse.json({ error: "No order matched that reference and email." }, { status: 404 });
     return NextResponse.json({ order: data }, { headers: { "Cache-Control": "no-store" } });

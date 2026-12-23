@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { isValidAdminSession } from "@/lib/admin-session";
+import { isValidAdminSession, refreshAdminSession } from "@/lib/admin-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -66,12 +66,12 @@ export async function GET(req: Request) {
     if (resource === "categories") {
       const { data, error } = await supabase.from("categories").select("*").order("name");
       if (error) throw error;
-      return json({ categories: data || [] });
+      return refreshAdminSession(req, json({ categories: data || [] }));
     }
     if (resource === "products") {
       const { data, error } = await supabase.from("products").select("*").order("id", { ascending: false });
       if (error) throw error;
-      return json({ products: data || [] });
+      return refreshAdminSession(req, json({ products: data || [] }));
     }
     if (resource === "sellers") {
       const { data, error } = await supabase.from("sellers").select("*").order("id", { ascending: false });
@@ -87,17 +87,17 @@ export async function GET(req: Request) {
         }
         return result;
       }));
-      return json({ sellers });
+      return refreshAdminSession(req, json({ sellers }));
     }
     if (resource === "tickets") {
       const { data, error } = await supabase.from("support_tickets").select("*").order("id", { ascending: false });
       if (error) throw error;
-      return json({ tickets: data || [] });
+      return refreshAdminSession(req, json({ tickets: data || [] }));
     }
     if (resource === "banned_users") {
       const { data, error } = await supabase.from("banned_users").select("*");
       if (error) throw error;
-      return json({ bannedUsers: data || [] });
+      return refreshAdminSession(req, json({ bannedUsers: data || [] }));
     }
 
     return json({ error: "Unknown admin resource." }, 400);
@@ -125,7 +125,7 @@ export async function POST(req: Request) {
         locked_by: "Admin",
       });
       if (error) throw error;
-      return json({ success: true });
+      return refreshAdminSession(req, json({ success: true }));
     }
 
     if (action === "unban_user") {
@@ -133,7 +133,7 @@ export async function POST(req: Request) {
       if (!userId) return json({ error: "User ID is required." }, 400);
       const { error } = await supabase.from("banned_users").delete().eq("user_id", userId);
       if (error) throw error;
-      return json({ success: true });
+      return refreshAdminSession(req, json({ success: true }));
     }
 
     if (action === "update_ticket") {
@@ -144,7 +144,7 @@ export async function POST(req: Request) {
       }
       const { error } = await supabase.from("support_tickets").update({ status }).eq("id", ticketId);
       if (error) throw error;
-      return json({ success: true });
+      return refreshAdminSession(req, json({ success: true }));
     }
 
     if (action === "update_seller") {
@@ -155,7 +155,7 @@ export async function POST(req: Request) {
       }
       const { error } = await supabase.from("sellers").update({ verification_status: status }).eq("id", sellerId);
       if (error) throw error;
-      return json({ success: true });
+      return refreshAdminSession(req, json({ success: true }));
     }
 
     if (action === "save_product") {
@@ -164,7 +164,7 @@ export async function POST(req: Request) {
       if (Number.isInteger(productId) && productId > 0) {
         const { data, error } = await supabase.from("products").update(payload).eq("id", productId).select().single();
         if (error) throw error;
-        return json({ product: data });
+        return refreshAdminSession(req, json({ product: data }));
       }
       const { data, error } = await supabase.from("products").insert({
         ...payload,
@@ -174,7 +174,7 @@ export async function POST(req: Request) {
         sold_count: 0,
       }).select().single();
       if (error) throw error;
-      return json({ product: data });
+      return refreshAdminSession(req, json({ product: data }));
     }
 
     if (action === "save_product_delivery") {
@@ -188,7 +188,7 @@ export async function POST(req: Request) {
         voucher_codes: deliveryType === "auto" ? text(body.voucherCodes, 100000) : null,
       }).eq("id", productId);
       if (error) throw error;
-      return json({ success: true });
+      return refreshAdminSession(req, json({ success: true }));
     }
 
     if (action === "delete_product") {
@@ -196,7 +196,7 @@ export async function POST(req: Request) {
       if (!Number.isInteger(productId) || productId <= 0) return json({ error: "Invalid product ID." }, 400);
       const { error } = await supabase.from("products").delete().eq("id", productId);
       if (error) throw error;
-      return json({ success: true });
+      return refreshAdminSession(req, json({ success: true }));
     }
 
     if (action === "save_category") {
@@ -218,7 +218,7 @@ export async function POST(req: Request) {
         if (error) throw error;
         category = data;
       }
-      return json({ success: true, category });
+      return refreshAdminSession(req, json({ success: true, category }));
     }
 
     if (action === "delete_category") {
@@ -226,7 +226,7 @@ export async function POST(req: Request) {
       if (!Number.isInteger(categoryId) || categoryId <= 0) return json({ error: "Invalid category ID." }, 400);
       const { error } = await supabase.from("categories").delete().eq("id", categoryId);
       if (error) throw error;
-      return json({ success: true });
+      return refreshAdminSession(req, json({ success: true }));
     }
 
     return json({ error: "Unknown admin action." }, 400);

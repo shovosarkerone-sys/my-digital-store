@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
-  ADMIN_SESSION_COOKIE,
-  ADMIN_SESSION_TTL,
+  clearAdminSessionCookie,
   createAdminSessionToken,
+  setAdminSessionCookie,
 } from "@/lib/admin-session";
 
 export const runtime = "nodejs";
@@ -74,14 +74,7 @@ export async function POST(req: Request) {
     }
 
     const response = NextResponse.json({ success: true }, { headers: responseHeaders() });
-    response.cookies.set(ADMIN_SESSION_COOKIE, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      path: "/",
-      maxAge: ADMIN_SESSION_TTL,
-    });
-    return response;
+    return setAdminSessionCookie(response, token);
   } catch {
     return NextResponse.json({ error: "Could not create admin session." }, { status: 400, headers: responseHeaders() });
   }
@@ -89,12 +82,5 @@ export async function POST(req: Request) {
 
 export async function DELETE() {
   const response = NextResponse.json({ success: true }, { headers: responseHeaders() });
-  response.cookies.set(ADMIN_SESSION_COOKIE, "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/",
-    maxAge: 0,
-  });
-  return response;
+  return clearAdminSessionCookie(response);
 }
