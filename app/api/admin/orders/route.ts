@@ -47,6 +47,12 @@ async function sendDeliveryEmail(order: any, deliveryContent: string, subject = 
     `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#0f172a"><h2 style="color:#0284c7">Inskeys</h2><h3>Your digital delivery is ready</h3><p>Order reference: <strong>${escapeHtml(order.payment_id || String(order.id))}</strong></p><pre style="padding:16px;background:#f1f5f9;border-radius:8px;font-family:monospace;white-space:pre-wrap;word-break:break-all;color:#0f172a">${escapeHtml(deliveryContent)}</pre><p><a href="${url}" style="display:inline-block;padding:12px 18px;background:#0284c7;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold">View Order &amp; Copy Delivery</a></p><p style="color:#64748b;font-size:12px">36-Hour Buyer Protection is active. Contact contact@inskeys.com for help.</p></div>`);
 }
 
+async function sendPaymentRejectionEmail(order: any, reason: string) {
+  const url = trackingUrl(order);
+  await sendEmail(order.user_email, `Payment rejected — ${order.product_title}`,
+    `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#0f172a"><h2 style="color:#0284c7">Inskeys</h2><h3 style="color:#dc2626">Payment could not be verified</h3><p>Order reference: <strong>${escapeHtml(order.payment_id || String(order.id))}</strong></p><p>Your payment was rejected because:</p><div style="padding:14px;background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;color:#9f1239;white-space:pre-wrap">${escapeHtml(reason)}</div><p>Please submit the correct payment or contact support if you believe this was a mistake.</p><p><a href="${url}" style="display:inline-block;padding:12px 18px;background:#0284c7;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold">View Order Status</a></p><p style="color:#64748b;font-size:12px">Contact contact@inskeys.com for help.</p></div>`);
+}
+
 async function sendTelegram(message: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chat = process.env.TELEGRAM_ADMIN_CHAT_ID || process.env.TELEGRAM_CHAT_ID;
@@ -69,7 +75,7 @@ export async function GET(req: Request) {
   try {
     const supabase = getAdminClient();
     const { data, error } = await supabase.from("orders")
-      .select("id,created_at,user_email,product_id,product_title,amount,currency,payment_status,payment_provider,payment_id,transaction_id,payment_reviewed_at,delivery_type,delivery_content,protection_until")
+      .select("id,created_at,user_email,product_id,product_title,amount,currency,payment_status,payment_provider,payment_id,transaction_id,payment_reviewed_at,payment_rejection_reason,delivery_type,delivery_content,protection_until")
       .order("created_at", { ascending: false });
     if (error) throw error;
     return refreshAdminSession(req, NextResponse.json(
@@ -86,9 +92,13 @@ export async function POST(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized. Please sign in to the Admin Console." }, { status: 401 });
   try {
     const body = await req.json();
-    const { orderId, action, deliveryContent } = body;
+    const { orderId, action, deliveryContent, rejectionReason } = body;
+    const paymentRejectionReason = String(rejectionReason || "").trim();
     if (!Number.isInteger(Number(orderId)) || !["approve", "reject", "fulfill", "deliver"].includes(action)) {
       return NextResponse.json({ error: "Invalid order action." }, { status: 400 });
+    }
+    if (action === "reject" && (paymentRejectionReason.length < 5 || paymentRejectionReason.length > 1000)) {
+      return NextResponse.json({ error: "A rejection reason of 5–1000 characters is required." }, { status: 400 });
     }
 
     const supabase = getAdminClient();
@@ -148,10 +158,25 @@ export async function POST(req: Request) {
     if (order.payment_status !== "pending") return NextResponse.json({ error: "This order has already been reviewed." }, { status: 409 });
 
     if (action === "reject") {
-      const { error } = await supabase.from("orders").update({
-        payment_status: "failed", payment_reviewed_at: new Date().toISOString(),
-      }).eq("id", order.id).eq("payment_status", "pending");
+      const { data: rejected, error } = await supabase.from("orders").update({
+        payment_status: "failed",
+        payment_reviewed_at: new Date().toISOString(),
+        payment_rejection_reason: paymentRejectionReason,
+      }).eq("id", order.id).eq("payment_status", "pending").select("id").maybeSingle();
       if (error) throw error;
+      if (!rejected) return NextResponse.json({ error: "This order is already being reviewed." }, { status: 409 });
+
+      try {
+        await sendPaymentRejectionEmail(order, paymentRejectionReason);
+      } catch (emailError) {
+        console.error("Payment rejection email failed:", emailError);
+      }
+      await sendTelegram(`❌ ${paymentLabel(order.payment_provider)} rejected
+Order: ${order.payment_id}
+Buyer: ${order.user_email}
+Product: ${order.product_title}
+Transaction: ${order.transaction_id || "—"}
+Reason: ${paymentRejectionReason}`);
       return refreshAdminSession(req, NextResponse.json({ success: true, status: "failed" }));
     }
 
