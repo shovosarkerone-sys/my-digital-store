@@ -43,7 +43,7 @@ function isValidToken(token: string | undefined) {
   if (!token) return false;
 
   const [timestamp, nonce, supplied] = token.split(".");
-  if (!timestamp || !nonce || !supplied || !/^\\d+$/.test(timestamp) || !/^[a-f0-9]{36}$/.test(nonce)) {
+  if (!timestamp || !nonce || !supplied || !/^\d+$/.test(timestamp) || !/^[a-f0-9]{36}$/.test(nonce)) {
     return false;
   }
 
