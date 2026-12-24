@@ -30,6 +30,8 @@ const statusStyles: Record<string, string> = {
   cancelled: "bg-slate-500/10 text-slate-500 border-slate-500/20",
 };
 
+const DEFAULT_BULK_REJECTION_REASON = "Payment was not received in our bKash or Binance Pay account. The submitted transaction ID could not be verified, so this order is rejected.";
+
 export default function AdminOrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
@@ -42,6 +44,9 @@ export default function AdminOrdersPage() {
   const [rejectingOrder, setRejectingOrder] = useState<Order | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [rejectSubmitting, setRejectSubmitting] = useState(false);
+  const [bulkRejectOpen, setBulkRejectOpen] = useState(false);
+  const [bulkRejectionReason, setBulkRejectionReason] = useState(DEFAULT_BULK_REJECTION_REASON);
+  const [bulkRejectSubmitting, setBulkRejectSubmitting] = useState(false);
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
@@ -132,6 +137,42 @@ export default function AdminOrdersPage() {
     setRejectSubmitting(false);
   };
 
+  const openBulkRejectForm = () => {
+    setError("");
+    setBulkRejectionReason(DEFAULT_BULK_REJECTION_REASON);
+    setBulkRejectOpen(true);
+  };
+
+  const submitBulkRejection = async () => {
+    const reason = bulkRejectionReason.trim();
+    if (reason.length < 5) {
+      setError("Please enter a rejection reason of at least 5 characters.");
+      return;
+    }
+    setBulkRejectSubmitting(true);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+        body: JSON.stringify({ action: "reject_all_pending", rejectionReason: reason }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error || "Could not reject the pending payments.");
+        return;
+      }
+      setBulkRejectOpen(false);
+      setBulkRejectionReason(DEFAULT_BULK_REJECTION_REASON);
+      setExpandedId(null);
+      await fetchOrders();
+    } catch {
+      setError("Could not connect to the bulk rejection service.");
+    } finally {
+      setBulkRejectSubmitting(false);
+    }
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (sessionStorage.getItem("admin_authenticated") !== "true") {
@@ -168,6 +209,7 @@ export default function AdminOrdersPage() {
 
   const completedCount = orders.filter((o) => o.payment_status === "completed").length;
   const pendingCount = orders.filter((o) => (o.payment_status || "pending") === "pending").length;
+  const pendingManualCount = orders.filter((o) => (o.payment_status || "pending") === "pending" && ["binance_pay", "bkash_manual"].includes(o.payment_provider)).length;
   const revenue = orders.filter((o) => o.payment_status === "completed").reduce((sum, o) => sum + Number(o.amount || 0), 0);
 
   return (
@@ -179,9 +221,14 @@ export default function AdminOrdersPage() {
             <h1 className="text-2xl font-black mt-2">Orders Management</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Review buyer orders, payment status and delivery details.</p>
           </div>
-          <button onClick={fetchOrders} disabled={loading} className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-sm font-bold transition">
-            {loading ? "Refreshing..." : "↻ Refresh Orders"}
-          </button>
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            {pendingManualCount > 0 && <button type="button" onClick={openBulkRejectForm} disabled={loading || bulkRejectSubmitting} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-sm font-bold transition">
+              Reject all {pendingManualCount} pending
+            </button>}
+            <button onClick={fetchOrders} disabled={loading || bulkRejectSubmitting} className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-sm font-bold transition">
+              {loading ? "Refreshing..." : "↻ Refresh Orders"}
+            </button>
+          </div>
         </header>
 
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -235,6 +282,40 @@ export default function AdminOrdersPage() {
                 <button type="button" onClick={() => setRejectingOrder(null)} className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm font-bold">Cancel</button>
                 <button type="submit" disabled={rejectSubmitting || rejectionReason.trim().length < 5} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
                   {rejectSubmitting ? "Rejecting..." : "Reject Payment"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {bulkRejectOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+            <form onSubmit={(event) => { event.preventDefault(); void submitBulkRejection(); }} className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-black">Reject all pending payments</h2>
+                  <p className="mt-1 text-xs text-slate-500">This will reject {pendingManualCount} pending bKash/Binance Pay payments. Completed, failed and cancelled orders will not be changed.</p>
+                </div>
+                <button type="button" onClick={() => setBulkRejectOpen(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xl" aria-label="Close">×</button>
+              </div>
+              <label className="mt-5 block text-sm font-bold">
+                Reason for rejection
+                <textarea
+                  value={bulkRejectionReason}
+                  onChange={(event) => setBulkRejectionReason(event.target.value)}
+                  maxLength={1000}
+                  minLength={5}
+                  required
+                  autoFocus
+                  rows={5}
+                  className="mt-2 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              </label>
+              <p className="mt-1 text-[11px] text-slate-500">{bulkRejectionReason.length}/1000 characters · Minimum 5 characters</p>
+              <div className="mt-5 flex justify-end gap-2">
+                <button type="button" onClick={() => setBulkRejectOpen(false)} className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm font-bold">Cancel</button>
+                <button type="submit" disabled={bulkRejectSubmitting || bulkRejectionReason.trim().length < 5 || pendingManualCount === 0} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+                  {bulkRejectSubmitting ? "Rejecting..." : `Reject all ${pendingManualCount}`}
                 </button>
               </div>
             </form>

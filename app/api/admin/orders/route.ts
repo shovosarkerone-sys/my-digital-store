@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { isValidAdminSession, refreshAdminSession } from "@/lib/admin-session";
 import { createClient } from "@supabase/supabase-js";
 import { sendEmail } from "@/lib/email";
@@ -7,6 +7,7 @@ import { extractFazerDelivery, extractFazerOrderId, fazerPendingMarker, placeFaz
 
 const MANUAL_FULFILLMENT_PENDING = "MANUAL_FULFILLMENT_PENDING";
 const PROVIDER_STOCK_MARKER = "FAZERCARDS_STOCK_AVAILABLE";
+const MANUAL_PAYMENT_PROVIDERS = ["binance_pay", "bkash_manual"];
 
 function getAdminClient() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -94,14 +95,51 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { orderId, action, deliveryContent, rejectionReason } = body;
     const paymentRejectionReason = String(rejectionReason || "").trim();
-    if (!Number.isInteger(Number(orderId)) || !["approve", "reject", "fulfill", "deliver"].includes(action)) {
+    const allowedActions = ["approve", "reject", "fulfill", "deliver", "reject_all_pending"];
+    if (!allowedActions.includes(action)) {
       return NextResponse.json({ error: "Invalid order action." }, { status: 400 });
     }
-    if (action === "reject" && (paymentRejectionReason.length < 5 || paymentRejectionReason.length > 1000)) {
+    if (["reject", "reject_all_pending"].includes(action) && (paymentRejectionReason.length < 5 || paymentRejectionReason.length > 1000)) {
       return NextResponse.json({ error: "A rejection reason of 5–1000 characters is required." }, { status: 400 });
     }
 
     const supabase = getAdminClient();
+
+    if (action === "reject_all_pending") {
+      const { data: rejectedOrders, error: bulkRejectError } = await supabase.from("orders").update({
+        payment_status: "failed",
+        payment_reviewed_at: new Date().toISOString(),
+        payment_rejection_reason: paymentRejectionReason,
+      }).eq("payment_status", "pending").in("payment_provider", MANUAL_PAYMENT_PROVIDERS)
+        .select("id,payment_id,user_email,product_title,transaction_id,payment_provider");
+      if (bulkRejectError) throw bulkRejectError;
+
+      const orders = rejectedOrders || [];
+      after(async () => {
+        const emailResults = await Promise.allSettled(
+          orders.map((order) => sendPaymentRejectionEmail(order, paymentRejectionReason))
+        );
+        const failedEmailCount = emailResults.filter((result) => result.status === "rejected").length;
+        if (failedEmailCount) {
+          console.error(`Bulk payment rejection email failures: ${failedEmailCount}/${orders.length}`);
+        }
+        await sendTelegram(`❌ Bulk payment rejection completed
+Rejected orders: ${orders.length}
+Payment providers: bKash / Binance Pay
+Reason: ${paymentRejectionReason}`);
+      });
+
+      return refreshAdminSession(req, NextResponse.json({
+        success: true,
+        status: "failed",
+        rejectedCount: orders.length,
+      }));
+    }
+
+    if (!Number.isInteger(Number(orderId))) {
+      return NextResponse.json({ error: "A valid order is required." }, { status: 400 });
+    }
+
     const { data: order, error: orderError } = await supabase.from("orders").select("*").eq("id", Number(orderId)).single();
     if (orderError || !order) return NextResponse.json({ error: "Order not found." }, { status: 404 });
 
