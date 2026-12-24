@@ -378,3 +378,15 @@ export default function AdminOrdersPage() {
                           </tr>
                         )}
                       </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        <p className="text-[11px] text-slate-500">Only orders recorded in the My Digital Store database are shown here. Cryptomus orders complete after a valid webhook. bKash and Binance Pay orders remain Pending until you verify the transaction ID and approve them here.</p>
+      </div>
+    </main>
+  );
+}
