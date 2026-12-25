@@ -3,14 +3,20 @@ import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { encodeFazerFields, parseFazerSource } from "@/lib/fazercards-source";
 import { getFazerBalance } from "@/lib/fazercards";
+import {
+  escapeTelegramHtml,
+  getCheckoutBlock,
+  getClientIp,
+  isValidBuyerEmail,
+  normalizeBuyerEmail,
+} from "@/lib/checkout-security";
 
 const CHECKOUT_WINDOW_MS = 60 * 1000;
 const CHECKOUT_MAX_REQUESTS = 8;
 const checkoutAttempts = new Map<string, { count: number; resetAt: number }>();
 
 function clientKey(req: Request) {
-  return (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown")
-    .split(",")[0].trim().slice(0, 128);
+  return getClientIp(req);
 }
 
 function allowedCheckout(key: string) {
@@ -27,9 +33,6 @@ function allowedCheckout(key: string) {
 
 export async function POST(req: Request) {
   try {
-    if (!allowedCheckout(clientKey(req))) {
-      return NextResponse.json({ error: "Too many checkout attempts. Please try again shortly." }, { status: 429, headers: { "Cache-Control": "no-store" } });
-    }
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceRoleKey) {
       return NextResponse.json(
@@ -45,9 +48,18 @@ export async function POST(req: Request) {
 
     const { productId, buyerEmail, buyerFields } = await req.json();
     const numericProductId = Number(productId);
-    const normalizedEmail = String(buyerEmail || "").trim().toLowerCase();
-    if (!Number.isInteger(numericProductId) || numericProductId <= 0 || normalizedEmail.length > 254 || !normalizedEmail.includes("@")) {
+    const normalizedEmail = normalizeBuyerEmail(buyerEmail);
+    if (!Number.isInteger(numericProductId) || numericProductId <= 0 || !isValidBuyerEmail(normalizedEmail)) {
       return NextResponse.json({ error: "Please provide a valid delivery email." }, { status: 400 });
+    }
+
+    if (!allowedCheckout(`${clientKey(req)}:${normalizedEmail}`)) {
+      return NextResponse.json({ error: "Too many checkout attempts. Please try again shortly." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    }
+
+    const checkoutBlock = await getCheckoutBlock(req, normalizedEmail);
+    if (checkoutBlock.blocked) {
+      return NextResponse.json({ error: "This checkout request cannot be accepted. Please contact support." }, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
 
     const merchantId = process.env.CRYPTOMUS_MERCHANT_ID;
@@ -66,6 +78,13 @@ export async function POST(req: Request) {
 
     if (prodError || !product) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    if (product.seller_id) {
+      const { data: seller } = await supabase.from("sellers").select("verification_status").eq("id", product.seller_id).maybeSingle();
+      if (!seller || seller.verification_status !== "verified") {
+        return NextResponse.json({ error: "This product is currently unavailable." }, { status: 404 });
+      }
     }
 
     const fazerMeta = parseFazerSource(product.source_url);
@@ -163,7 +182,7 @@ export async function POST(req: Request) {
         const token = process.env.TELEGRAM_BOT_TOKEN;
         const chat = process.env.TELEGRAM_ADMIN_CHAT_ID;
         if (token && chat) {
-          const telegramText = `🛒 <b>You have a new sale order!</b>\n\n<b>Product:</b> ${product.title}\n<b>Price:</b> $${finalAmount}\n<b>Buyer Email:</b> ${normalizedEmail}\n<b>Order ID:</b> #${orderId}\n<b>Status:</b> Redirected to Cryptomus`;
+          const telegramText = `🛒 <b>You have a new sale order!</b>\n\n<b>Product:</b> ${escapeTelegramHtml(product.title)}\n<b>Price:</b> $${escapeTelegramHtml(finalAmount)}\n<b>Buyer Email:</b> ${escapeTelegramHtml(normalizedEmail)}\n<b>Order ID:</b> #${escapeTelegramHtml(orderId)}\n<b>Status:</b> Redirected to Cryptomus`;
           
           await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: "POST",
