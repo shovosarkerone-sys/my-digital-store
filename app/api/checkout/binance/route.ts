@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { encodeFazerFields, parseFazerSource } from "@/lib/fazercards-source";
+import {
+  escapeTelegramHtml,
+  getCheckoutBlock,
+  getClientIp,
+  isSafeTransactionId,
+  isValidBuyerEmail,
+  normalizeBuyerEmail,
+} from "@/lib/checkout-security";
 
 const SUPABASE_URL = "https://evhwesdmwinemzwnizaf.supabase.co";
 const DEFAULT_USD_TO_BDT_RATE = 125;
@@ -9,8 +17,7 @@ const CHECKOUT_MAX_REQUESTS = 8;
 const checkoutAttempts = new Map<string, { count: number; resetAt: number }>();
 
 function clientKey(req: Request) {
-  return (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown")
-    .split(",")[0].trim().slice(0, 128);
+  return getClientIp(req);
 }
 
 function allowedCheckout(key: string) {
@@ -31,9 +38,6 @@ function getPaymentLabel(paymentMethod: string) {
 
 export async function POST(req: Request) {
   try {
-    if (!allowedCheckout(clientKey(req))) {
-      return NextResponse.json({ error: "Too many checkout attempts. Please try again shortly." }, { status: 429, headers: { "Cache-Control": "no-store" } });
-    }
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceRoleKey) {
       return NextResponse.json({ error: "Checkout is temporarily unavailable. Please contact support." }, { status: 500 });
@@ -41,12 +45,21 @@ export async function POST(req: Request) {
 
     const { productId, buyerEmail, transactionId, paymentMethod, buyerFields } = await req.json();
     const numericProductId = Number(productId);
-    const email = String(buyerEmail || "").trim().toLowerCase();
+    const email = normalizeBuyerEmail(buyerEmail);
     const txid = String(transactionId || "").trim();
     const method = paymentMethod === "bkash" ? "bkash_manual" : paymentMethod;
 
-    if (!Number.isInteger(numericProductId) || numericProductId <= 0 || email.length > 254 || !email.includes("@") || txid.length < 5 || txid.length > 180 || !["bkash_manual", "binance_pay"].includes(method)) {
+    if (!Number.isInteger(numericProductId) || numericProductId <= 0 || !isValidBuyerEmail(email) || !isSafeTransactionId(txid) || !["bkash_manual", "binance_pay"].includes(method)) {
       return NextResponse.json({ error: "Please provide a valid email, payment method and transaction ID." }, { status: 400 });
+    }
+
+    if (!allowedCheckout(`${clientKey(req)}:${email}`)) {
+      return NextResponse.json({ error: "Too many checkout attempts. Please try again shortly." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    }
+
+    const checkoutBlock = await getCheckoutBlock(req, email);
+    if (checkoutBlock.blocked) {
+      return NextResponse.json({ error: "This checkout request cannot be accepted. Please contact support." }, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
 
     const supabase = createClient(SUPABASE_URL, serviceRoleKey, {
@@ -55,6 +68,13 @@ export async function POST(req: Request) {
 
     const { data: product, error: productError } = await supabase.from("products").select("*").eq("id", numericProductId).single();
     if (productError || !product) return NextResponse.json({ error: "Product not found." }, { status: 404 });
+
+    if (product.seller_id) {
+      const { data: seller } = await supabase.from("sellers").select("verification_status").eq("id", product.seller_id).maybeSingle();
+      if (!seller || seller.verification_status !== "verified") {
+        return NextResponse.json({ error: "This product is currently unavailable." }, { status: 404 });
+      }
+    }
 
     const fazerProduct = parseFazerSource(product.source_url);
     if (fazerProduct && typeof product.provider_stock === "number" && product.provider_stock <= 0) {
@@ -92,8 +112,8 @@ export async function POST(req: Request) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     const chat = process.env.TELEGRAM_ADMIN_CHAT_ID || process.env.TELEGRAM_CHAT_ID;
     if (token && chat) {
-      const safeTxid = txid.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      const message = `🟡 <b>${paymentLabel} verification required</b>\n\n<b>Product:</b> ${product.title}\n<b>Amount:</b> $${amount.toFixed(2)} USD / ৳${expectedBdt.toLocaleString("en-BD")} BDT\n<b>Buyer:</b> ${email}\n<b>Order ID:</b> #${orderId}\n<b>Transaction ID:</b> <code>${safeTxid}</code>\n<b>Status:</b> Pending manual verification`;
+      const safeTxid = escapeTelegramHtml(txid);
+      const message = `🟡 <b>${escapeTelegramHtml(paymentLabel)} verification required</b>\n\n<b>Product:</b> ${escapeTelegramHtml(product.title)}\n<b>Amount:</b> $${amount.toFixed(2)} USD / ৳${expectedBdt.toLocaleString("en-BD")} BDT\n<b>Buyer:</b> ${escapeTelegramHtml(email)}\n<b>Order ID:</b> #${escapeTelegramHtml(orderId)}\n<b>Transaction ID:</b> <code>${safeTxid}</code>\n<b>Status:</b> Pending manual verification`;
       try {
         await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: "POST",
