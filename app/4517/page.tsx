@@ -61,6 +61,29 @@ interface SupportTicket {
   status: "open" | "in_progress" | "resolved";
   admin_reply?: string | null;
   created_at: string;
+  messages?: TicketMessage[];
+}
+
+interface TicketMessage {
+  id: number;
+  sender_type: "user" | "admin";
+  sender_name?: string | null;
+  message: string;
+  created_at: string;
+}
+
+interface SellerEarning {
+  id: number;
+  seller_id: string;
+  order_id: number;
+  gross_amount: number;
+  platform_fee: number;
+  net_amount: number;
+  currency: string;
+  status: "hold" | "available" | "paid" | "reversed";
+  hold_until: string;
+  created_at: string;
+  available_at?: string | null;
 }
 
 interface BannedUser {
@@ -75,7 +98,7 @@ export default function SecretAdminPortal() {
   const [passwordError, setPasswordError] = useState<string>("");
   
   const [activeTab, setActiveTab] = useState<
-    "all_products" | "add_product" | "categories" | "merchants" | "tickets" | "users"
+    "all_products" | "add_product" | "categories" | "earnings" | "merchants" | "tickets" | "users"
   >("all_products");
   
   const [productStep, setProductStep] = useState<1 | 2>(1);
@@ -84,6 +107,10 @@ export default function SecretAdminPortal() {
   const [sellers, setSellers] = useState<Seller[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [bannedUsers, setBannedUsers] = useState<BannedUser[]>([]);
+  const [earnings, setEarnings] = useState<SellerEarning[]>([]);
+  const [expandedTicketId, setExpandedTicketId] = useState<number | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
+  const [replySubmittingId, setReplySubmittingId] = useState<number | null>(null);
   
   // Product Form States
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
@@ -125,6 +152,7 @@ export default function SecretAdminPortal() {
     fetchSellers();
     fetchTickets();
     fetchBannedUsers();
+    fetchEarnings();
   };
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
@@ -230,6 +258,21 @@ export default function SecretAdminPortal() {
     }
   };
 
+  const fetchEarnings = async () => {
+    try {
+      const result = await fetchResource("earnings");
+      const earningSellers = result.sellers || [];
+      setSellers((current) => {
+        if (!current.length) return earningSellers;
+        const balances = new Map(earningSellers.map((seller: Seller & { balance?: number; hold_balance?: number; total_sales?: number }) => [seller.id, seller]));
+        return current.map((seller) => ({ ...seller, ...(balances.get(seller.id) || {}) }));
+      });
+      setEarnings(result.earnings || []);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load seller earnings.");
+    }
+  };
+
   const handleToggleLock = async (userId: string | null | undefined, userEmail: string) => {
     if (!userId) return;
     const isBanned = bannedUsers.some((b) => b.user_id === userId);
@@ -259,6 +302,25 @@ export default function SecretAdminPortal() {
       await fetchTickets();
     } catch (error) {
       alert(error instanceof Error ? error.message : "Update failed.");
+    }
+  };
+
+  const handleReplyTicket = async (ticketId: number) => {
+    const reply = (replyDrafts[ticketId] || "").trim();
+    if (!reply) return;
+    setReplySubmittingId(ticketId);
+    try {
+      await adminRequest({
+        method: "POST",
+        body: JSON.stringify({ action: "reply_ticket", ticketId, message: reply }),
+      });
+      setReplyDrafts((current) => ({ ...current, [ticketId]: "" }));
+      setMessage(`Reply sent for ticket #${ticketId}.`);
+      await fetchTickets();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Reply failed.");
+    } finally {
+      setReplySubmittingId(null);
     }
   };
 
@@ -469,6 +531,9 @@ export default function SecretAdminPortal() {
       return !query || `${category.name} ${category.parent_category || ""} ${category.subcategory || ""}`.toLowerCase().includes(query);
     })
     .sort((a, b) => Number(Boolean(a.subcategory)) - Number(Boolean(b.subcategory)) || a.name.localeCompare(b.name));
+  const totalAvailableEarnings = sellers.reduce((sum, seller) => sum + Number((seller as Seller & { balance?: number }).balance || 0), 0);
+  const totalHoldEarnings = sellers.reduce((sum, seller) => sum + Number((seller as Seller & { hold_balance?: number }).hold_balance || 0), 0);
+  const sellerNameById = new Map(sellers.map((seller) => [seller.id, seller.shop_name]));
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 md:p-10 max-w-5xl mx-auto space-y-6 transition-colors duration-200">
@@ -494,6 +559,7 @@ export default function SecretAdminPortal() {
         <button onClick={() => setActiveTab("all_products")} className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${activeTab === "all_products" ? "bg-slate-200 dark:bg-slate-800 text-sky-600 dark:text-sky-400 border border-slate-300 dark:border-slate-700" : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}>📦 All Products ({products.length})</button>
         <button onClick={() => { resetProductForm(); setActiveTab("add_product"); }} className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${activeTab === "add_product" ? "bg-sky-500 text-white font-bold" : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}>➕ Add New Product</button>
         <button onClick={() => setActiveTab("categories")} className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${activeTab === "categories" ? "bg-slate-200 dark:bg-slate-800 text-sky-600 dark:text-sky-400 border border-slate-300 dark:border-slate-700" : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}>🏷️ Categories ({categories.length})</button>
+        <button onClick={() => { setActiveTab("earnings"); fetchEarnings(); fetchSellers(); }} className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${activeTab === "earnings" ? "bg-slate-200 dark:bg-slate-800 text-sky-600 dark:text-sky-400 border border-slate-300 dark:border-slate-700" : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}>💰 Earnings</button>
         <button onClick={() => setActiveTab("merchants")} className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5 ${activeTab === "merchants" ? "bg-slate-200 dark:bg-slate-800 text-sky-600 dark:text-sky-400 border border-slate-300 dark:border-slate-700" : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}><span>👥 KYC</span>{pendingSellersCount > 0 && (<span className="bg-amber-500 text-slate-950 font-black text-[10px] px-1.5 py-0.2 rounded-full">{pendingSellersCount}</span>)}</button>
         <button onClick={() => setActiveTab("users")} className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${activeTab === "users" ? "bg-slate-200 dark:bg-slate-800 text-sky-600 dark:text-sky-400 border border-slate-300 dark:border-slate-700" : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}>👤 Users Directory</button>
         <button onClick={() => setActiveTab("tickets")} className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${activeTab === "tickets" ? "bg-slate-200 dark:bg-slate-800 text-sky-600 dark:text-sky-400 border border-slate-300 dark:border-slate-700" : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}>🎫 Support Tickets ({tickets.length})</button>
@@ -749,6 +815,45 @@ export default function SecretAdminPortal() {
         </div>
       )}
 
+      {/* SELLER EARNINGS TAB */}
+      {activeTab === "earnings" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wider">Seller Earnings & Payout Balance</h2>
+              <p className="text-[11px] text-slate-500 mt-1">Completed seller orders enter a 36-hour hold, then move to the available balance.</p>
+            </div>
+            <button onClick={() => { fetchEarnings(); fetchSellers(); }} className="text-xs bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg">Refresh</button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-2xl border border-emerald-500/20 bg-white dark:bg-slate-900 p-5"><p className="text-[10px] uppercase font-bold text-slate-500">Available for payout</p><p className="text-2xl font-black text-emerald-600 mt-1">${totalAvailableEarnings.toFixed(2)}</p></div>
+            <div className="rounded-2xl border border-amber-500/20 bg-white dark:bg-slate-900 p-5"><p className="text-[10px] uppercase font-bold text-slate-500">36-hour hold</p><p className="text-2xl font-black text-amber-600 mt-1">${totalHoldEarnings.toFixed(2)}</p></div>
+            <div className="rounded-2xl border border-sky-500/20 bg-white dark:bg-slate-900 p-5"><p className="text-[10px] uppercase font-bold text-slate-500">Ledger entries</p><p className="text-2xl font-black text-sky-600 mt-1">{earnings.length}</p></div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 p-4 text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
+            <p><strong>Settlement flow:</strong> verified seller sale → Hold Balance → Available Balance after buyer-protection clearance.</p>
+            <p><strong>Payout method:</strong> the seller submits a payout request through Support Desk; admin verifies the balance and sends the approved amount externally.</p>
+            <p className="text-amber-700 dark:text-amber-300">Only completed, payment-verified orders are included. Pending or rejected orders never create earnings.</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-950 text-[10px] uppercase text-slate-500"><tr><th className="px-4 py-3">Seller</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Sales</th><th className="px-4 py-3">Available</th><th className="px-4 py-3">Hold</th></tr></thead>
+              <tbody>
+                {sellers.map((seller) => (
+                  <tr key={seller.id} className="border-t border-slate-100 dark:border-slate-800"><td className="px-4 py-3 font-bold">{seller.shop_name}</td><td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold">{seller.verification_status}</span></td><td className="px-4 py-3">{(seller as Seller & { total_sales?: number }).total_sales || 0}</td><td className="px-4 py-3 font-mono text-emerald-600">${Number((seller as Seller & { balance?: number }).balance || 0).toFixed(2)}</td><td className="px-4 py-3 font-mono text-amber-600">${Number((seller as Seller & { hold_balance?: number }).hold_balance || 0).toFixed(2)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {earnings.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider">Recent earning ledger</h3>
+              {earnings.slice(0, 10).map((earning) => <div key={earning.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 pt-2 text-[11px]"><span>{sellerNameById.get(earning.seller_id) || earning.seller_id} · Order #{earning.order_id}</span><span className={`font-bold uppercase ${earning.status === "available" ? "text-emerald-600" : "text-amber-600"}`}>{earning.status} · ${Number(earning.net_amount || 0).toFixed(2)}</span></div>)}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* MERCHANTS TAB */}
       {activeTab === "merchants" && (
         <div className="space-y-4">
@@ -762,6 +867,11 @@ export default function SecretAdminPortal() {
                 <div>
                   <h3 className="text-sm font-bold">{s.shop_name} <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full">{s.verification_status}</span></h3>
                   <p className="text-xs text-slate-500 mt-0.5">Country: {s.country} • ID: {s.id}</p>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {s.document_front_url && <a href={s.document_front_url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-sky-600 bg-sky-500/10 px-2 py-1 rounded-lg">View front ID</a>}
+                    {s.document_back_url && <a href={s.document_back_url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-sky-600 bg-sky-500/10 px-2 py-1 rounded-lg">View back ID</a>}
+                    {s.document_number && <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-1 rounded-lg">Document: {s.document_number}</span>}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {s.verification_status !== "verified" && <button onClick={() => handleUpdateSellerStatus(s.id, "verified")} className="px-3.5 py-1.5 bg-emerald-500 text-white text-xs rounded-xl">Approve</button>}
@@ -792,10 +902,10 @@ export default function SecretAdminPortal() {
                 </div>
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs text-slate-700 whitespace-pre-line">{t.message}</div>
                 
-                {/* QUICK ACTIONS & CHAT LINK */}
+                {/* QUICK ACTIONS & ADMIN CHAT */}
                 <div className="flex flex-wrap items-center gap-3 mt-4 border-t border-slate-200 pt-3">
                   <select
-                    value={t.status}
+                    value={["open", "in_progress", "resolved"].includes(t.status) ? t.status : "open"}
                     onChange={(e) => handleQuickStatusUpdate(t.id, e.target.value)}
                     className="bg-slate-100 dark:bg-slate-800 text-xs px-2 py-1.5 rounded-lg border border-slate-200 focus:outline-none cursor-pointer font-bold"
                   >
@@ -804,9 +914,9 @@ export default function SecretAdminPortal() {
                     <option value="resolved">Status: Resolved</option>
                   </select>
 
-                  <Link href={`/ticket/${t.id}`} className="bg-sky-500 hover:bg-sky-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
-                    <span>Open Chat Room</span><span>💬</span>
-                  </Link>
+                  <button type="button" onClick={() => setExpandedTicketId((current) => current === t.id ? null : t.id)} className="bg-sky-500 hover:bg-sky-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                    <span>{expandedTicketId === t.id ? "Close Chat Room" : "Open Chat Room"}</span><span>💬</span>
+                  </button>
 
                   {t.user_id && (
                     <button
@@ -819,6 +929,19 @@ export default function SecretAdminPortal() {
                     </button>
                   )}
                 </div>
+
+                {expandedTicketId === t.id && (
+                  <div className="rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/60 dark:bg-sky-950/20 p-4 space-y-3">
+                    <div className="space-y-2 max-h-72 overflow-y-auto">
+                      <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-xs whitespace-pre-wrap"><span className="block text-[10px] font-bold text-slate-500 mb-1">{t.user_name || "Customer"}</span>{t.message}</div>
+                      {(t.messages || []).map((reply) => (
+                        <div key={reply.id} className={`rounded-xl p-3 text-xs whitespace-pre-wrap border ${reply.sender_type === "admin" ? "bg-sky-100/70 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"}`}><span className="block text-[10px] font-bold text-slate-500 mb-1">{reply.sender_type === "admin" ? "Inskeys Support" : reply.sender_name || t.user_name || "Customer"}</span>{reply.message}</div>
+                      ))}
+                    </div>
+                    <textarea rows={3} value={replyDrafts[t.id] || ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [t.id]: e.target.value }))} placeholder="Write a reply to this customer..." className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs outline-none focus:border-sky-500" />
+                    <div className="flex justify-end"><button type="button" disabled={replySubmittingId === t.id || !(replyDrafts[t.id] || "").trim()} onClick={() => handleReplyTicket(t.id)} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-bold">{replySubmittingId === t.id ? "Sending..." : "Send Reply"}</button></div>
+                  </div>
+                )}
               </div>
             );
           })}

@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { sendEmail } from "@/lib/email";
 import { decodeFazerFields, parseFazerSource } from "@/lib/fazercards-source";
 import { extractFazerDelivery, extractFazerOrderId, fazerPendingMarker, placeFazerOrder } from "@/lib/fazercards";
+import { isSafeTransactionId } from "@/lib/checkout-security";
 
 const MANUAL_FULFILLMENT_PENDING = "MANUAL_FULFILLMENT_PENDING";
 const PROVIDER_STOCK_MARKER = "FAZERCARDS_STOCK_AVAILABLE";
@@ -195,6 +196,10 @@ Reason: ${paymentRejectionReason}`);
     }
     if (order.payment_status !== "pending") return NextResponse.json({ error: "This order has already been reviewed." }, { status: 409 });
 
+    if (action === "approve" && !isSafeTransactionId(String(order.transaction_id || "").trim())) {
+      return NextResponse.json({ error: "This transaction ID is invalid or contains a link. Reject it and ask the buyer to submit the actual payment reference." }, { status: 400 });
+    }
+
     if (action === "reject") {
       const { data: rejected, error } = await supabase.from("orders").update({
         payment_status: "failed",
@@ -280,7 +285,7 @@ Reason: ${paymentRejectionReason}`);
     }
 
     const providerText = providerPending ? "provider processing" : deliveredAutomatically ? "automatic delivery completed" : "manual delivery required";
-    await sendTelegram(`✅ ${paymentLabel(order.payment_provider)} verified\nOrder: ${order.payment_id}\nBuyer: ${order.user_email}\nProduct: ${order.product_title}\nTransaction: ${order.transaction_id || "—"}\nDelivery: ${providerText}`);
+    await sendTelegram(`✅ ${paymentLabel(order.payment_provider)} manually verified after receipt check\nOrder: ${order.payment_id}\nBuyer: ${order.user_email}\nProduct: ${order.product_title}\nTransaction: ${order.transaction_id || "—"}\nDelivery: ${providerText}`);
 
     return refreshAdminSession(req, NextResponse.json({ success: true, status: "completed", delivery: providerPending ? "provider_pending" : deliveredAutomatically ? "delivered" : "manual_pending" }));
   } catch (error: any) {

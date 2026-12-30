@@ -3,7 +3,10 @@ import { createClient } from "@supabase/supabase-js";
 const SUPABASE_URL = "https://evhwesdmwinemzwnizaf.supabase.co";
 
 const EMAIL_PATTERN = /^[^\s<>()[\]\\,;:"']+@[^\s<>()[\]\\,;:"']+\.[A-Za-z]{2,}$/;
-const TRANSACTION_ID_PATTERN = /^[A-Za-z0-9._:/-]{5,180}$/;
+// Manual payment references are opaque IDs, not URLs or free-form messages.
+// Keeping the character set strict prevents links, HTML and social-engineering
+// text from being forwarded into the admin verification flow.
+const TRANSACTION_ID_PATTERN = /^[A-Za-z0-9._-]{5,180}$/;
 
 export function getClientIp(req: Request) {
   const candidate =

@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/poll-fazercards-orders",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/release-seller-earnings",
+      "schedule": "0 * * * *"
     }
   ]
 }

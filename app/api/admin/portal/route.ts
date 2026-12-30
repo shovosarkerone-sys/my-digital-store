@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isValidAdminSession, refreshAdminSession } from "@/lib/admin-session";
+import { sendEmail } from "@/lib/email";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,15 @@ function authorized(req: Request) {
 
 function text(value: unknown, max: number) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function escapeHtml(value: unknown) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 function numberOrNull(value: unknown) {
@@ -92,7 +102,33 @@ export async function GET(req: Request) {
     if (resource === "tickets") {
       const { data, error } = await supabase.from("support_tickets").select("*").order("id", { ascending: false });
       if (error) throw error;
-      return refreshAdminSession(req, json({ tickets: data || [] }));
+      const ticketIds = (data || []).map((ticket) => ticket.id);
+      const { data: messages, error: messagesError } = ticketIds.length
+        ? await supabase.from("support_messages").select("*").in("ticket_id", ticketIds).order("created_at", { ascending: true })
+        : { data: [], error: null };
+      if (messagesError) throw messagesError;
+      const messagesByTicket = new Map<number, unknown[]>();
+      for (const message of messages || []) {
+        const existing = messagesByTicket.get(message.ticket_id) || [];
+        existing.push(message);
+        messagesByTicket.set(message.ticket_id, existing);
+      }
+      const tickets = (data || []).map((ticket) => ({
+        ...ticket,
+        messages: messagesByTicket.get(ticket.id) || [],
+      }));
+      return refreshAdminSession(req, json({ tickets }));
+    }
+    if (resource === "earnings") {
+      const { error: releaseError } = await supabase.rpc("release_mature_seller_earnings");
+      if (releaseError) console.error("Seller earnings release failed:", releaseError);
+      const [{ data: sellers, error: sellersError }, { data: earnings, error: earningsError }] = await Promise.all([
+        supabase.from("sellers").select("id,shop_name,verification_status,total_sales,balance,hold_balance").order("shop_name"),
+        supabase.from("seller_earnings").select("id,seller_id,order_id,gross_amount,platform_fee,net_amount,currency,status,hold_until,created_at,available_at").order("created_at", { ascending: false }).limit(200),
+      ]);
+      if (sellersError) throw sellersError;
+      if (earningsError) throw earningsError;
+      return refreshAdminSession(req, json({ sellers: sellers || [], earnings: earnings || [] }));
     }
     if (resource === "banned_users") {
       const { data, error } = await supabase.from("banned_users").select("*");
@@ -144,6 +180,51 @@ export async function POST(req: Request) {
       }
       const { error } = await supabase.from("support_tickets").update({ status }).eq("id", ticketId);
       if (error) throw error;
+      return refreshAdminSession(req, json({ success: true }));
+    }
+
+    if (action === "reply_ticket") {
+      const ticketId = Number(body.ticketId);
+      const message = text(body.message, 10000);
+      if (!Number.isInteger(ticketId) || ticketId <= 0 || message.length < 1) {
+        return json({ error: "A ticket and reply message are required." }, 400);
+      }
+
+      const { data: ticket, error: ticketError } = await supabase
+        .from("support_tickets")
+        .select("id,user_email,user_name,status")
+        .eq("id", ticketId)
+        .maybeSingle();
+      if (ticketError) throw ticketError;
+      if (!ticket) return json({ error: "Ticket not found." }, 404);
+
+      const { error: messageError } = await supabase.from("support_messages").insert({
+        ticket_id: ticketId,
+        sender_id: null,
+        sender_type: "admin",
+        sender_name: "Inskeys Support",
+        message,
+      });
+      if (messageError) throw messageError;
+
+      const { error: ticketUpdateError } = await supabase.from("support_tickets").update({
+        admin_reply: message,
+        status: ticket.status === "resolved" ? "in_progress" : ticket.status,
+      }).eq("id", ticketId);
+      if (ticketUpdateError) throw ticketUpdateError;
+
+      if (typeof ticket.user_email === "string" && ticket.user_email.includes("@")) {
+        try {
+          await sendEmail(
+            ticket.user_email,
+            `Inskeys Support Reply — Ticket #${ticketId}`,
+            `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#0f172a"><h2 style="color:#0284c7">Inskeys Support</h2><p>Hello ${escapeHtml(ticket.user_name || "Customer")},</p><p>Our support team replied to ticket <strong>#${ticketId}</strong>:</p><div style="padding:14px;background:#f1f5f9;border-radius:8px;white-space:pre-wrap">${escapeHtml(message)}</div><p>Please sign in to your Inskeys dashboard to continue the conversation.</p></div>`
+          );
+        } catch (emailError) {
+          console.error("Support reply email failed:", emailError);
+        }
+      }
+
       return refreshAdminSession(req, json({ success: true }));
     }
 

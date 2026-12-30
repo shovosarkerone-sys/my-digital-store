@@ -73,6 +73,9 @@ function OrderSuccessContent() {
   const isManual = order?.delivery_type === "manual";
   const manualPending = order?.delivery_content === "MANUAL_FULFILLMENT_PENDING";
   const providerWaiting = Boolean(order?.delivery_content?.startsWith("FAZERCARDS_ORDER_PENDING:") || order?.delivery_content === "FAZERCARDS_ORDER_ERROR");
+  const paymentConfirmed = order?.payment_status === "completed";
+  const paymentFailed = order?.payment_status === "failed";
+  const paymentStatusLabel = paymentConfirmed ? "Payment Confirmed" : paymentFailed ? "Payment Rejected" : "Payment Verification Pending";
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col items-center justify-center p-4 sm:p-6 selection:bg-sky-500 selection:text-white transition-colors duration-200">
@@ -95,13 +98,13 @@ function OrderSuccessContent() {
 
         {/* Success Icon */}
         <div className="text-center space-y-3">
-          <div className="w-16 h-16 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-2xl flex items-center justify-center mx-auto text-3xl font-black shadow-md shadow-emerald-500/10">
-            ✓
+          <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto text-3xl font-black shadow-md ${paymentConfirmed ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-emerald-500/10" : paymentFailed ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 shadow-rose-500/10" : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shadow-amber-500/10"}`}>
+            {paymentConfirmed ? "✓" : paymentFailed ? "!" : "…"}
           </div>
 
           <div>
-            <span className="text-[11px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-widest block mb-1">
-              Payment Confirmed
+            <span className={`text-[11px] font-bold uppercase tracking-widest block mb-1 ${paymentConfirmed ? "text-sky-600 dark:text-sky-400" : paymentFailed ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"}`}>
+              {paymentStatusLabel}
             </span>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
               Thank You For Your Purchase!
@@ -111,14 +114,21 @@ function OrderSuccessContent() {
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-full text-[11px] font-bold text-amber-700 dark:text-amber-300">
-            <span>🛡️</span>
-            <span>36-Hour Buyer Protection Active</span>
-          </div>
+          {paymentConfirmed ? (
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-full text-[11px] font-bold text-amber-700 dark:text-amber-300">
+              <span>🛡️</span>
+              <span>36-Hour Buyer Protection Active</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-full text-[11px] font-bold text-amber-700 dark:text-amber-300">
+              <span>⏳</span>
+              <span>Awaiting payment verification</span>
+            </div>
+          )}
         </div>
 
         {/* Order Details Container */}
-        {order ? (
+        {order && paymentConfirmed ? (
           <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800/90 rounded-2xl p-5 space-y-4 shadow-inner">
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800/80 pb-3">
               <div className="min-w-0">
@@ -199,11 +209,16 @@ function OrderSuccessContent() {
               </div>
             )}
           </div>
+        ) : order && paymentFailed ? (
+          <div className="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 rounded-2xl p-5 text-center text-xs text-rose-700 dark:text-rose-300 space-y-1">
+            <p>This payment was not verified.</p>
+            <p className="text-[11px] text-rose-600/80 dark:text-rose-300/80">Please review the rejection reason in your dashboard or contact support before submitting another payment.</p>
+          </div>
         ) : (
           <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 text-center text-xs text-slate-600 dark:text-slate-400 space-y-1">
-            <p>Your payment is confirmed on the blockchain.</p>
+            <p>We received your order reference, but payment confirmation is still pending.</p>
             <p className="text-[11px] text-slate-400 dark:text-slate-500">
-              License details have been dispatched to your account dashboard.
+              Delivery will be released only after the payment is verified.
             </p>
           </div>
         )}
